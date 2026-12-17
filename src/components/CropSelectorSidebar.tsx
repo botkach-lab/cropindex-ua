@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, HelpCircle, RotateCcw, Search, Upload } from 'lucide-react';
+import { Check, HelpCircle, PanelLeftClose, RotateCcw, Search, Upload } from 'lucide-react';
 import type {
   CropCategory,
   CropSeries,
@@ -36,6 +36,7 @@ interface CropSelectorSidebarProps {
   paymentForm: PaymentFormMode;
   f2DiscountPct: number;
   onDoneMobile?: () => void;
+  onCollapseDesktop?: () => void;
 }
 
 const CATEGORY_META: { key: CropCategory; label: string }[] = [
@@ -68,6 +69,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
   paymentForm,
   f2DiscountPct,
   onDoneMobile,
+  onCollapseDesktop,
 }) => {
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState<CropCategory | 'all'>('all');
@@ -128,19 +130,34 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
         <div className="flex items-center justify-between gap-2">
           <h2
             data-testid="sidebar-selected-heading"
+            title={`Обрано ${visibleSelectedCount} із ${layerSeries.length} доступних у поточному фільтрі ринку`}
             className="font-editorial text-[15px] font-bold text-[var(--ink-primary)]"
           >
-            Культури ({visibleSelectedCount} обрано)
+            Культури ({visibleSelectedCount}/{layerSeries.length})
           </h2>
-          <button
-            type="button"
-            onClick={onResetDefaults}
-            className="glass-key inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold"
-            title="Повернути 6 базових культур"
-          >
-            <RotateCcw className="h-3 w-3 text-[var(--accent-gold)]" />
-            <span>Базові</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onResetDefaults}
+              className="glass-key inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold"
+              title="Повернути 6 базових культур"
+            >
+              <RotateCcw className="h-3 w-3 text-[var(--accent-gold)]" />
+              <span>Базові</span>
+            </button>
+            {onCollapseDesktop && (
+              <button
+                type="button"
+                data-testid="collapse-crops-sidebar-btn"
+                onClick={onCollapseDesktop}
+                aria-label="Сховати панель культур"
+                title="Сховати панель культур (більше місця для графіків)"
+                className="glass-key hidden h-7 w-7 items-center justify-center rounded-xl lg:inline-flex"
+              >
+                <PanelLeftClose className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Market layer switcher on mobile */}
@@ -227,7 +244,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
         </details>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-2.5 lg:max-h-[540px] lg:p-2">
+      <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5 lg:max-h-[600px] lg:p-2">
         {customSeries.length > 0 && (
           <div>
             <div className="px-2 py-1 text-xs font-bold text-[var(--gold-ink)]">
@@ -271,9 +288,9 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
           return (
             <div key={cat.key}>
               <div className="px-2 py-1 text-[11px] font-bold tracking-wide text-[var(--ink-secondary)] uppercase">
-                {cat.label}
+                {cat.label} ({items.length})
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 {items.map((s) => {
                   const checked = selectedIds.includes(s.id);
                   const dotColor = colorMap[s.id] ?? 'var(--ink-secondary)';
@@ -285,7 +302,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                       onMouseLeave={() =>
                         setHoveredSeriesId((prev) => (prev === s.id ? null : prev))
                       }
-                      className={`glass-key flex min-h-[52px] cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-[var(--accent-gold)] ${
+                      className={`glass-key flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 focus-within:ring-2 focus-within:ring-[var(--accent-gold)] ${
                         checked ? 'glass-key-atlas-active' : ''
                       }`}
                     >
@@ -317,27 +334,28 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                             className="h-2 w-2 shrink-0 rounded-full"
                             style={{ backgroundColor: dotColor }}
                           />
-                          <span className="truncate text-[13px] font-bold text-[var(--ink-primary)]">
+                          <span className="truncate text-[12.5px] font-bold text-[var(--ink-primary)]">
                             {s.short_uk}
                           </span>
                         </div>
-                        <div className="mt-1 flex items-center justify-between gap-2">
-                          <span
-                            className={`whitespace-nowrap rounded px-1.5 py-px text-[10.5px] font-bold ${
-                              s.market_layer === 'ua'
-                                ? 'bg-[var(--gold-tint)] text-[var(--gold-ink)]'
-                                : 'bg-[var(--bg-recess)] text-[var(--ink-secondary)]'
-                            }`}
-                          >
-                            {s.basis_badge}
+                        <div className="mt-0.5 flex items-center justify-between gap-1.5">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              className={`whitespace-nowrap rounded px-1.5 py-px text-[10px] font-bold ${
+                                s.market_layer === 'ua'
+                                  ? 'bg-[var(--gold-tint)] text-[var(--gold-ink)]'
+                                  : 'bg-[var(--bg-recess)] text-[var(--ink-secondary)]'
+                              }`}
+                            >
+                              {s.basis_badge}
+                            </span>
+                            <span className="truncate font-mono-num text-[10.5px] text-[var(--ink-secondary)]">
+                              {s.coverage_end.slice(0, 7)}
+                            </span>
                           </span>
                           <span className="shrink-0 font-mono-num text-xs font-bold text-[var(--ink-primary)]">
                             {getLatestFormatted(s)}
                           </span>
-                        </div>
-                        <div className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)]">
-                          {s.frequency === 'weekly' ? 'щотижня' : 'щомісяця'}, до{' '}
-                          {s.coverage_end.slice(0, 7)}
                         </div>
                       </div>
                     </label>

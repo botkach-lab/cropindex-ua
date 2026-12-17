@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PanelLeftOpen } from 'lucide-react';
 import type {
   AgroDataset,
   AgroEvent,
@@ -50,6 +51,7 @@ const HIDDEN_SERIES_KEY = 'agro_atlas_hidden_series';
 const CUSTOM_EVENTS_KEY = 'agro_atlas_custom_events';
 const CUSTOM_SERIES_KEY = 'agro_atlas_custom_series';
 const HEADER_FILTERS_OPEN_KEY = 'agro_atlas_header_filters_open';
+const CROPS_SIDEBAR_OPEN_KEY = 'agro_atlas_crops_sidebar_open';
 
 export function isSeriesInMarketLayer(s: CropSeries, layer: MarketLayer): boolean {
   if (s.market_layer === 'custom') return true;
@@ -113,6 +115,14 @@ export function App() {
   const [headerFiltersOpen, setHeaderFiltersOpen] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(HEADER_FILTERS_OPEN_KEY);
+      return saved === 'false' ? false : true;
+    } catch {
+      return true;
+    }
+  });
+  const [cropsSidebarOpen, setCropsSidebarOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(CROPS_SIDEBAR_OPEN_KEY);
       return saved === 'false' ? false : true;
     } catch {
       return true;
@@ -207,6 +217,14 @@ export function App() {
       // Ignore storage failures
     }
   }, [headerFiltersOpen]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CROPS_SIDEBAR_OPEN_KEY, String(cropsSidebarOpen));
+    } catch {
+      // Ignore storage failures
+    }
+  }, [cropsSidebarOpen]);
 
   // Tactile glass cursor spotlight + subtle topographic parallax (desktop pointer only)
   useEffect(() => {
@@ -779,8 +797,12 @@ export function App() {
           <div
             className={`${
               mobileTab === 'crops'
-                ? 'block'
-                : 'hidden lg:block'
+                ? cropsSidebarOpen
+                  ? 'block'
+                  : 'block lg:hidden'
+                : cropsSidebarOpen
+                  ? 'hidden lg:block'
+                  : 'hidden'
             } lg:sticky ${
               headerFiltersOpen ? 'lg:top-[146px]' : 'lg:top-[96px]'
             } lg:w-[278px] lg:shrink-0 xl:w-[294px]`}
@@ -808,8 +830,34 @@ export function App() {
               paymentForm={paymentForm}
               f2DiscountPct={farmParams.f2DiscountPct}
               onDoneMobile={() => setMobileTab('chart')}
+              onCollapseDesktop={() => setCropsSidebarOpen(false)}
             />
           </div>
+
+          {!cropsSidebarOpen && (
+            <div
+              className={`hidden lg:sticky ${
+                headerFiltersOpen ? 'lg:top-[146px]' : 'lg:top-[96px]'
+              } lg:flex lg:shrink-0`}
+            >
+              <button
+                type="button"
+                data-testid="expand-crops-sidebar-btn"
+                onClick={() => setCropsSidebarOpen(true)}
+                aria-label="Показати панель культур"
+                title={`Показати панель культур (${selectedSeries.length} із ${layerSeries.length})`}
+                className="glass-card glass-key flex w-11 flex-col items-center gap-2.5 rounded-2xl px-1.5 py-3 text-xs font-bold text-[var(--ink-primary)]"
+              >
+                <PanelLeftOpen className="h-4 w-4 shrink-0 text-[var(--accent-gold)]" />
+                <span className="rounded-full bg-[var(--gold-tint)] px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-[var(--gold-ink)]">
+                  {selectedSeries.length}/{layerSeries.length}
+                </span>
+                <span className="rotate-180 text-[11px] font-bold tracking-wide text-[var(--ink-secondary)] [writing-mode:vertical-rl]">
+                  Культури
+                </span>
+              </button>
+            </div>
+          )}
 
           <div
             ref={desktopChartSectionRef}
