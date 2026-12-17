@@ -1,0 +1,6 @@
+﻿node_modules/
+dist/
+.vite/
+*.log
+etl/__pycache__/
+.pytest_cache/

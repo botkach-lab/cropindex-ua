@@ -1,0 +1,381 @@
+@import "tailwindcss";
+
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg-ground: #F7F3EA;
+  --bg-surface: rgba(255, 253, 249, 0.86);
+  --bg-surface-solid: #FFFDFA;
+  --bg-surface-strong: rgba(252, 248, 240, 0.94);
+  --bg-recess: rgba(235, 229, 215, 0.82);
+  --ink-primary: #18261E;
+  --ink-secondary: #5B6B62;
+  --border-hairline: rgba(27, 59, 43, 0.12);
+  --border-control: rgba(27, 59, 43, 0.22);
+  --accent-primary: #1B3B2B;
+  --accent-hover: #122A1E;
+  --accent-contrast: #FAF7F0;
+  --accent-tint: rgba(27, 59, 43, 0.1);
+  --accent-gold: #C88A1E;
+  --gold-tint: rgba(200, 138, 30, 0.14);
+  --gold-ink: #8C5C08;
+  --accent-fx: #B5492B;
+  --fx-tint: rgba(181, 73, 43, 0.11);
+  --fx-ink: #8C3118;
+  --accent-positive: #1F6E4A;
+  --pos-tint: rgba(31, 110, 74, 0.13);
+  --accent-negative: #B5492B;
+  --neg-tint: rgba(181, 73, 43, 0.12);
+  --neg-ink: #8C3118;
+
+  /* Topographic & Geometric Duotone Icon Tokens */
+  --topo-stroke: rgba(180, 138, 62, 0.16);
+  --icon-pine: #1B3B2B;
+  --icon-gold: #D4942A;
+  --icon-earth: #B55434;
+
+  /* Tactile Frosted Glass Keycap System */
+  --key-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(246, 240, 228, 0.78) 100%);
+  --key-bg-active: linear-gradient(180deg, rgba(27, 59, 43, 0.95) 0%, rgba(18, 43, 30, 0.98) 100%);
+  --key-bg-atlas-active: linear-gradient(180deg, rgba(232, 189, 108, 0.34) 0%, rgba(200, 138, 30, 0.18) 100%);
+  --key-bevel: rgba(255, 255, 255, 0.96);
+  --key-bottom: rgba(171, 154, 122, 0.42);
+  --key-shadow: 0 6px 14px -5px rgba(27, 59, 43, 0.12), 0 2px 4px rgba(27, 59, 43, 0.06);
+  --key-shadow-press: inset 0 3px 7px rgba(24, 38, 30, 0.2), inset 0 1px 2px rgba(24, 38, 30, 0.12);
+  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 14px 32px -14px rgba(27, 59, 43, 0.14);
+  --spotlight: rgba(200, 138, 30, 0.22);
+  --lens-bg: linear-gradient(180deg, rgba(27, 59, 43, 0.96), rgba(18, 43, 30, 0.98));
+  --lens-text: #FAF7F0;
+  --backdrop-overlay: rgba(24, 38, 30, 0.46);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-ground: #101814;
+  --bg-surface: rgba(22, 34, 28, 0.82);
+  --bg-surface-solid: #16221C;
+  --bg-surface-strong: rgba(18, 28, 23, 0.94);
+  --bg-recess: rgba(14, 22, 18, 0.9);
+  --ink-primary: #F3EFE6;
+  --ink-secondary: #9EACA4;
+  --border-hairline: rgba(226, 174, 75, 0.18);
+  --border-control: rgba(226, 174, 75, 0.3);
+  --accent-primary: #E2AE4B;
+  --accent-hover: #F0C267;
+  --accent-contrast: #FFF6DC;
+  --accent-tint: rgba(226, 174, 75, 0.18);
+  --accent-gold: #E2AE4B;
+  --gold-tint: rgba(226, 174, 75, 0.18);
+  --gold-ink: #F5CE7E;
+  --accent-fx: #E28263;
+  --fx-tint: rgba(222, 122, 91, 0.16);
+  --fx-ink: #F3A287;
+  --accent-positive: #44B883;
+  --pos-tint: rgba(68, 184, 131, 0.16);
+  --accent-negative: #E28263;
+  --neg-tint: rgba(222, 122, 91, 0.16);
+  --neg-ink: #F6A68C;
+
+  /* Topographic & Geometric Duotone Icon Tokens */
+  --topo-stroke: rgba(226, 174, 75, 0.12);
+  --icon-pine: #57B889;
+  --icon-gold: #E6B554;
+  --icon-earth: #DE8263;
+
+  /* Smoked Bronze Frosted Glass Keycap System (deep amber-bronze + luminous cream ink >= 6.5:1) */
+  --key-bg: linear-gradient(180deg, rgba(36, 52, 44, 0.86) 0%, rgba(20, 31, 25, 0.84) 100%);
+  --key-bg-active: linear-gradient(180deg, rgba(164, 114, 30, 0.72) 0%, rgba(102, 70, 18, 0.88) 100%);
+  --key-bg-atlas-active: linear-gradient(180deg, rgba(226, 174, 75, 0.24) 0%, rgba(226, 174, 75, 0.12) 100%);
+  --key-bevel: rgba(255, 232, 181, 0.24);
+  --key-bottom: rgba(4, 8, 6, 0.78);
+  --key-shadow: 0 10px 22px -6px rgba(0, 0, 0, 0.56), 0 2px 5px rgba(0, 0, 0, 0.36);
+  --key-shadow-press: inset 0 4px 8px rgba(0, 0, 0, 0.72), inset 0 1px 2px rgba(0, 0, 0, 0.52);
+  --card-shadow: inset 0 1px 0 rgba(255, 232, 181, 0.14), 0 18px 36px -14px rgba(0, 0, 0, 0.56);
+  --spotlight: rgba(226, 174, 75, 0.25);
+  --lens-bg: linear-gradient(180deg, rgba(164, 114, 30, 0.72), rgba(102, 70, 18, 0.88));
+  --lens-text: #FFF6DC;
+  --backdrop-overlay: rgba(5, 10, 7, 0.7);
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    background-color: var(--bg-ground);
+    color: var(--ink-primary);
+  }
+
+  body {
+    font-family: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    padding-bottom: env(safe-area-inset-bottom);
+    caret-color: var(--accent-primary);
+  }
+
+  ::selection {
+    background-color: var(--gold-tint);
+    color: var(--ink-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum", "lnum";
+  }
+
+  .font-mono-num {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .font-editorial {
+    font-family: 'Literata', 'Manrope', Georgia, serif;
+  }
+}
+
+/* Layer components so @layer utilities (explicit surface/text classes) win cleanly */
+@layer components {
+  .glass-card {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-surface);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--card-shadow);
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  .glass-card::before,
+  .glass-key::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      240px circle at var(--mx, 50%) var(--my, 50%),
+      var(--spotlight),
+      transparent 68%
+    );
+    transition: opacity 200ms ease;
+    z-index: 0;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .glass-card:hover::before,
+    .glass-key:hover::before {
+      opacity: 1;
+    }
+  }
+
+  .glass-card > *,
+  .glass-key > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .glass-key {
+    position: relative;
+    overflow: hidden;
+    background: var(--key-bg);
+    color: var(--ink-primary);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border-hairline);
+    border-bottom-width: 2px;
+    border-bottom-color: var(--key-bottom);
+    box-shadow: inset 0 1.5px 1px var(--key-bevel), var(--key-shadow);
+    transition:
+      transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 140ms ease,
+      border-color 180ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .glass-key:hover:not(:disabled) {
+      transform: translateY(-1.5px);
+      border-color: var(--accent-gold);
+    }
+  }
+
+  .glass-key:active:not(:disabled) {
+    transform: translateY(1.5px) scale(0.975);
+    border-bottom-width: 1px;
+    box-shadow: var(--key-shadow-press);
+  }
+
+  .glass-key-active {
+    background: var(--key-bg-active);
+    color: var(--accent-contrast);
+    border-color: var(--accent-gold);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 8px 18px -6px rgba(27, 59, 43, 0.32);
+  }
+
+  .glass-key-atlas-active {
+    background: var(--key-bg-atlas-active);
+    border-color: var(--accent-gold);
+    color: var(--ink-primary);
+    box-shadow: inset 0 1.5px 1px var(--key-bevel), 0 10px 22px -8px rgba(200, 138, 30, 0.28);
+  }
+
+  .glass-icon-well {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--key-bg);
+    border: 1px solid var(--border-hairline);
+    border-bottom-width: 2px;
+    border-bottom-color: var(--key-bottom);
+    box-shadow: inset 0 1px 1px var(--key-bevel), 0 4px 10px -4px rgba(0, 0, 0, 0.14);
+  }
+
+  .currency-track {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg-recess);
+    border: 1px solid var(--border-hairline);
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.06);
+    backdrop-filter: blur(14px);
+  }
+
+  .currency-lens {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    border-radius: 10px;
+    background: var(--lens-bg);
+    border: 1px solid var(--accent-gold);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    transition:
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .atlas-gauge-track {
+    position: relative;
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      90deg,
+      rgba(31, 110, 74, 0.34) 0%,
+      rgba(200, 138, 30, 0.5) 52%,
+      rgba(181, 73, 43, 0.45) 100%
+    );
+  }
+
+  .atlas-gauge-dot {
+    position: absolute;
+    top: 50%;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    background: var(--accent-gold);
+    border: 2px solid var(--bg-surface-solid);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+    transform: translate(-50%, -50%);
+    transition: left 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+html.large-text {
+  font-size: 18px;
+}
+
+/* Topographic Field Contours */
+.atlas-topo-bg {
+  position: fixed;
+  inset: -28px;
+  pointer-events: none;
+  z-index: -1;
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
+  transition: transform 140ms ease-out;
+}
+
+.atlas-topo-bg svg {
+  width: 100%;
+  height: 100%;
+  stroke: var(--topo-stroke);
+}
+
+@keyframes atlas-roll-in {
+  from {
+    opacity: 0.5;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.roll-animate {
+  animation: atlas-roll-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (pointer: coarse) {
+  button,
+  select,
+  input[type="date"] {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .atlas-topo-bg {
+    transform: none !important;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.mask-fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 92%, transparent 100%);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-control);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-secondary);
+}
+
+/* Compact chrome when user rotates phone horizontally (landscape) */
+@media (max-height: 500px) and (orientation: landscape) {
+  header {
+    position: relative;
+  }
+}
