@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "update-data": "python etl/fetch_data.py && python -m unittest etl/test_data_integrity.py -v",
+    "deploy": "npm run build && npx -y firebase-tools@latest deploy --only hosting",
+    "deploy:preview": "npm run build && npx -y firebase-tools@latest hosting:channel:deploy preview --expires 7d"
   },
   "dependencies": {
     "echarts": "^5.6.0",

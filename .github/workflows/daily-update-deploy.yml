@@ -1,0 +1,48 @@
+name: Daily Data Update & Firebase Hosting Deploy
+
+on:
+  schedule:
+    - cron: '0 6 * * *' # Щодня о 06:00 UTC (08:00 / 09:00 за Києвом)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch latest market data & run integrity tests
+        run: |
+          pip install requests
+          python etl/fetch_data.py
+          python -m unittest etl/test_data_integrity.py -v
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install, test & build app
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
+          channelId: live
+          entryPoint: .
