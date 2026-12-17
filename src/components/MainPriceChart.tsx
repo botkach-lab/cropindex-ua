@@ -545,7 +545,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
               label: {
                 show: true,
                 formatter: `В нуль: ${unitMode === 'kg' ? be.toFixed(1) : Math.round(be).toLocaleString('uk-UA')} ${sym}`,
-                position: 'insideStartTop',
+                position: 'insideEndBottom',
                 color: isDark ? '#101814' : '#FAF7F0',
                 backgroundColor: isDark ? '#E88263' : '#B5492B',
                 padding: [2, 6],
@@ -742,8 +742,10 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         animationDuration: 220,
         animationEasing: 'cubicOut',
         grid: isCompact
-          ? { left: 48, right: 12, top: 24, bottom: 26 }
-          : { left: 66, right: 20, top: 32, bottom: 62 },
+          ? isFullscreen
+            ? { left: 52, right: 12, top: 24, bottom: 64 }
+            : { left: 48, right: 12, top: 24, bottom: 26 }
+          : { left: 66, right: 20, top: 32, bottom: 68 },
         tooltip: {
           trigger: 'axis',
           confine: true,
@@ -1139,7 +1141,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-3 py-2 sm:px-4">
           <div className="flex flex-wrap items-center gap-1.5">
             {/* Chart View Mode: Prices / Profit / Port-EXW Spread / Small Multiples Grid */}
-            <div className="flex items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-0.5 text-xs">
+            <div className="flex flex-wrap items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-0.5 text-xs">
               {(
                 [
                   ['prices', 'Ціни'],
@@ -1196,7 +1198,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                   </button>
                 );
               })}
-              {selectedSeries.length > 1 && chartViewMode === 'prices' && !isFullscreen && (
+              {selectedSeries.length > 1 && chartViewMode === 'prices' && (
                 <button
                   type="button"
                   data-testid="mobile-focus-toggle"
@@ -1271,7 +1273,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
               {isFullscreen ? (
                 <>
                   <Minimize2 className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
-                  <span className="hidden sm:inline">Згорнути</span>
+                  <span>Згорнути</span>
                 </>
               ) : (
                 <>
@@ -1419,7 +1421,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
               selectedSeries.length === 0 || chartViewMode === 'grid'
                 ? 'hidden'
                 : `${
-                    isFullscreen ? 'min-h-0 flex-1 w-full' : 'h-[280px] w-full sm:h-[420px]'
+                    isFullscreen ? 'min-h-0 flex-1 w-full' : 'landscape-chart-box h-[280px] w-full sm:h-[420px]'
                   } ${isZoomed ? 'cursor-grab active:cursor-grabbing' : ''}`
             }
           />

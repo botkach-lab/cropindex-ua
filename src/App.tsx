@@ -49,6 +49,7 @@ const THEME_STORAGE_KEY = 'agro_atlas_theme';
 const HIDDEN_SERIES_KEY = 'agro_atlas_hidden_series';
 const CUSTOM_EVENTS_KEY = 'agro_atlas_custom_events';
 const CUSTOM_SERIES_KEY = 'agro_atlas_custom_series';
+const HEADER_FILTERS_OPEN_KEY = 'agro_atlas_header_filters_open';
 
 export function isSeriesInMarketLayer(s: CropSeries, layer: MarketLayer): boolean {
   if (s.market_layer === 'custom') return true;
@@ -109,6 +110,14 @@ export function App() {
   const [paymentForm, setPaymentForm] = useState<PaymentFormMode>('f1');
   const [chartViewMode, setChartViewMode] = useState<MainChartViewMode>('prices');
   const [largeText, setLargeText] = useState<boolean>(false);
+  const [headerFiltersOpen, setHeaderFiltersOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(HEADER_FILTERS_OPEN_KEY);
+      return saved === 'false' ? false : true;
+    } catch {
+      return true;
+    }
+  });
   const [farmParams, setFarmParams] = useState<FarmCalcParams>({
     areaHa: 400,
     yieldPerHa: 5.5,
@@ -190,6 +199,14 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('large-text', largeText);
   }, [largeText]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HEADER_FILTERS_OPEN_KEY, String(headerFiltersOpen));
+    } catch {
+      // Ignore storage failures
+    }
+  }, [headerFiltersOpen]);
 
   // Tactile glass cursor spotlight + subtle topographic parallax (desktop pointer only)
   useEffect(() => {
@@ -622,6 +639,18 @@ export function App() {
       baseUsdRate,
       baseYear,
       dataset.fx_daily,
+      {
+        unitMode,
+        cpiMap,
+        useRealCpi,
+        latestCpiIndex,
+        vatRate,
+        saleBasis,
+        logisticsUah: farmParams.logisticsUah,
+        paymentForm,
+        f2DiscountPct: farmParams.f2DiscountPct,
+        customUsdRate: activeCustomUsdRate,
+      },
     );
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -630,15 +659,32 @@ export function App() {
     a.download = `agro-atlas-${startDate}_${endDate}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [dataset, selectedSeries, startDate, endDate, baseUsdRate, baseYear]);
+  }, [
+    dataset,
+    selectedSeries,
+    startDate,
+    endDate,
+    baseUsdRate,
+    baseYear,
+    unitMode,
+    cpiMap,
+    useRealCpi,
+    latestCpiIndex,
+    vatRate,
+    saleBasis,
+    farmParams.logisticsUah,
+    paymentForm,
+    farmParams.f2DiscountPct,
+    activeCustomUsdRate,
+  ]);
 
   const handleExportPng = useCallback(() => {
     mainChartRef.current?.exportPng();
   }, []);
 
-  const handleImportCustomCsv = useCallback((series: CropSeries) => {
-    setCustomSeries((prev) => [series, ...prev]);
-    setSelectedIds((prev) => [...prev, series.id]);
+  const handleImportCustomCsv = useCallback((seriesList: CropSeries[]) => {
+    setCustomSeries((prev) => [...seriesList, ...prev]);
+    setSelectedIds((prev) => [...prev, ...seriesList.map((s) => s.id)]);
     setMobileTab('chart');
   }, []);
 
@@ -718,6 +764,8 @@ export function App() {
         fxEndDate={dataset.meta.fx_end_date}
         latestUsdRate={latestUsdRate}
         activeFilterCount={activeFilterCount}
+        filtersOpen={headerFiltersOpen}
+        onToggleFiltersOpen={() => setHeaderFiltersOpen((v) => !v)}
         onOpenMobileFilters={() => setFiltersSheetOpen(true)}
         onExportCsv={handleExportCsv}
         onExportPng={handleExportPng}
@@ -729,11 +777,13 @@ export function App() {
         {/* UNIFIED SINGLE-MOUNT WORKSPACE */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
           <div
-            className={
+            className={`${
               mobileTab === 'crops'
-                ? 'block lg:sticky lg:top-[116px] lg:w-[266px] lg:shrink-0'
-                : 'hidden lg:sticky lg:top-[116px] lg:block lg:w-[266px] lg:shrink-0'
-            }
+                ? 'block'
+                : 'hidden lg:block'
+            } lg:sticky ${
+              headerFiltersOpen ? 'lg:top-[146px]' : 'lg:top-[96px]'
+            } lg:w-[278px] lg:shrink-0 xl:w-[294px]`}
           >
             <CropSelectorSidebar
               layerSeries={layerSeries}
@@ -817,11 +867,13 @@ export function App() {
           </div>
 
           <div
-            className={
+            className={`${
               mobileTab === 'chart'
-                ? 'w-full lg:sticky lg:top-[116px] lg:w-[318px] lg:shrink-0'
-                : 'hidden w-full lg:sticky lg:top-[116px] lg:block lg:w-[318px] lg:shrink-0'
-            }
+                ? 'w-full'
+                : 'hidden w-full lg:block'
+            } lg:sticky ${
+              headerFiltersOpen ? 'lg:top-[146px]' : 'lg:top-[96px]'
+            } lg:w-[318px] lg:shrink-0`}
           >
             <FxContextPanel
               fxDaily={dataset.fx_daily}

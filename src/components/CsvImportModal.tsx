@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { CropSeries, FxDailyTuple } from '../types/agro';
-import { parseUserCsv } from '../utils/csvImportExport';
+import { parseUserCsvSeriesList } from '../utils/csvImportExport';
 
 interface CsvImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   fxDaily: FxDailyTuple[];
   maxDate?: string;
-  onImport: (series: CropSeries) => void;
+  onImport: (seriesList: CropSeries[]) => void;
 }
 
 interface ManualPriceRow {
@@ -109,7 +109,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             ].join('\n')
           : csvText;
 
-      const { series, skippedCount, duplicateCount } = parseUserCsv(
+      const { seriesList, skippedCount, duplicateCount } = parseUserCsvSeriesList(
         payload,
         title,
         currency,
@@ -124,7 +124,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
       } else {
         setNotice(null);
       }
-      onImport(series);
+      onImport(seriesList);
       setError(null);
       onClose();
     } catch (err) {
@@ -322,7 +322,10 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                     </span>
                     ) і ціни за {unit === 'kg' ? 'кілограм' : 'тонну'}.
                   </li>
-                  <li>Оберіть файл нижче або вставте текст з Excel (роздільник табуляція або «;») — сайт сам перерахує курс НБУ на дату.</li>
+                  <li>
+                    Оберіть файл нижче або вставте текст з Excel / експортованого раніше{' '}
+                    <strong className="text-[var(--ink-primary)]">CSV</strong> — сайт підтримує кілька культур одразу та сам перерахує курс НБУ.
+                  </li>
                 </ol>
               </div>
 
@@ -348,6 +351,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                 </div>
                 <textarea
                   rows={5}
+                  data-testid="csv-text-input"
                   value={csvText}
                   onChange={(e) => setCsvText(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-2.5 font-mono-num text-xs text-[var(--ink-primary)] outline-none"

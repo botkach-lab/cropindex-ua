@@ -77,9 +77,9 @@ export const ActiveCropTicker: React.FC<ActiveCropTickerProps> = ({
   return (
     <div
       data-testid="active-crop-ticker"
-      className="border-b border-[var(--border-hairline)] px-3 py-3 sm:px-4"
+      className="landscape-ticker-wrap border-b border-[var(--border-hairline)] px-3 py-3 sm:px-4"
     >
-      <div className="no-scrollbar flex items-stretch gap-2.5 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 xl:grid-cols-3">
+      <div className="landscape-ticker-row no-scrollbar flex items-stretch gap-2.5 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 xl:grid-cols-3">
         {selectedSeries.map((s) => {
           const inRangePoints = s.points.filter(
             (p) => p[0] >= startDate && p[0] <= endDate,
@@ -259,7 +259,7 @@ export const ActiveCropTicker: React.FC<ActiveCropTickerProps> = ({
                   type="button"
                   aria-label={`Прибрати ${s.short_uk}`}
                   onClick={() => onRemoveSeries(s.id)}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[var(--ink-secondary)] transition-colors hover:bg-[var(--neg-tint)] hover:text-[var(--neg-ink)]"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ink-secondary)] transition-colors hover:bg-[var(--neg-tint)] hover:text-[var(--neg-ink)]"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -268,7 +268,7 @@ export const ActiveCropTicker: React.FC<ActiveCropTickerProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleFocus(s.id)}
-                className="mt-2.5 flex items-baseline justify-between gap-2 text-left"
+                className="landscape-ticker-price mt-2.5 flex items-baseline justify-between gap-2 text-left"
               >
                 <span
                   key={`${s.id}-${currencyMode}-${unitMode}-${vatRate}-${saleBasis}-${inRangeActiveDate ?? 'end'}`}
@@ -294,7 +294,7 @@ export const ActiveCropTicker: React.FC<ActiveCropTickerProps> = ({
               </button>
 
               {/* True unrounded range Min–Now–Max thermometer (hides dot cleanly when price is absent/gap) */}
-              <div className="mt-2.5">
+              <div className="landscape-hide-gauge mt-2.5">
                 <div className={`atlas-gauge-track ${!showGaugeDot ? 'opacity-45' : ''}`}>
                   {showGaugeDot && (
                     <span

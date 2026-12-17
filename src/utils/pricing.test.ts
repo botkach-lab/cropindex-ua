@@ -15,7 +15,7 @@ import {
   lookupFxNearest,
   subtractOneYearIso,
 } from './pricing';
-import { exportVisibleCsv, parseUserCsv } from './csvImportExport';
+import { exportVisibleCsv, parseUserCsv, parseUserCsvSeriesList } from './csvImportExport';
 
 const sampleCpi = new Map<string, number>([
   ['2021-06', 100.0],
@@ -650,5 +650,24 @@ describe('pricing math engine & regressions', () => {
     const tabExcel = `Період\tЦіна\tВалюта\n2026-11-01\t10\tUSD`;
     const parsedTab = parseUserCsv(tabExcel, 'TabTest', 'UAH', 'kg', sampleFx);
     expect(parsedTab.series.points[0][1]).toBe(10000);
+
+    // Multi-crop Ukrainian Excel export (semicolon + decimal comma + VAT/F2) round-trips cleanly per crop
+    const multiExported = exportVisibleCsv(
+      [
+        { ...mkSeries('wheat_ua_exw', [['2026-11-01', 180, 165, 8100]], 'weekly'), short_uk: 'Пшениця (UA EXW)' },
+        { ...mkSeries('corn_ua_fob', [['2026-11-01', 200, 184, 9000]], 'weekly'), short_uk: 'Кукурудза (UA FOB)' },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+      27.29,
+      '2021',
+      sampleFx,
+      { vatRate: 20, saleBasis: 'exw', logisticsUah: 1150, paymentForm: 'f1' },
+    );
+    expect(multiExported).toContain('Дата;Культура;Ринок;Ціна (₴/т);');
+    expect(multiExported).toContain('9720,00'); // wheat EXW 8100 * 1.20 VAT
+    const multiRoundTrip = parseUserCsvSeriesList(multiExported, 'Batch', 'UAH', 'tonne', sampleFx);
+    expect(multiRoundTrip.seriesList.length).toBe(2);
+    expect(multiRoundTrip.seriesList[0].points[0][3]).toBe(9720);
   });
 });

@@ -50,7 +50,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-strong)] backdrop-blur-md lg:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      <div className="grid h-14 grid-cols-4">
+      <div className="landscape-nav-bar grid h-14 grid-cols-4">
         {items.map((item) => {
           const active = activeTab === item.id;
           return (

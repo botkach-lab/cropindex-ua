@@ -1,5 +1,31 @@
-import type { CropSeries, FxDailyTuple, PricePointTuple } from '../types/agro';
-import { lookupFxNearest } from './pricing';
+import type {
+  CropSeries,
+  FxDailyTuple,
+  PaymentFormMode,
+  PricePointTuple,
+  SaleBasisMode,
+  UnitMode,
+  VatRate,
+} from '../types/agro';
+import { computeDisplayPrice, lookupFxNearest } from './pricing';
+
+export interface ExportCsvOptions {
+  unitMode?: UnitMode;
+  cpiMap?: Map<string, number>;
+  useRealCpi?: boolean;
+  latestCpiIndex?: number;
+  vatRate?: VatRate;
+  saleBasis?: SaleBasisMode;
+  logisticsUah?: number;
+  paymentForm?: PaymentFormMode;
+  f2DiscountPct?: number;
+  customUsdRate?: number | null;
+}
+
+const fmtUkNum = (val: number | null, decimals = 2): string => {
+  if (val === null || !Number.isFinite(val)) return '';
+  return val.toFixed(decimals).replace('.', ',');
+};
 
 export function exportVisibleCsv(
   selectedSeries: CropSeries[],
@@ -8,42 +34,134 @@ export function exportVisibleCsv(
   baseUsdRate: number,
   baseYear: string,
   fxDaily: FxDailyTuple[],
+  options?: ExportCsvOptions,
 ): string {
+  const unitMode = options?.unitMode ?? 'tonne';
+  const vatRate = options?.vatRate ?? 0;
+  const saleBasis = options?.saleBasis ?? 'exw';
+  const logisticsUah = options?.logisticsUah ?? 0;
+  const paymentForm = options?.paymentForm ?? 'f1';
+  const f2DiscountPct = options?.f2DiscountPct ?? 17;
+  const useRealCpi = options?.useRealCpi ?? false;
+  const cpiMap = options?.cpiMap ?? new Map<string, number>();
+  const latestCpiIndex = options?.latestCpiIndex ?? 100;
+  const customUsdRate = options?.customUsdRate ?? null;
+
+  const unitShort = unitMode === 'kg' ? 'кг' : 'т';
   const header = [
-    'date',
-    'series_id',
-    'crop_name_uk',
-    'basis',
-    'usd_per_t',
-    'eur_per_t',
-    'uah_per_t',
-    `uah_fixed_${baseYear}_per_t`,
-    'nbu_usd_uah',
-    'nbu_eur_uah',
+    'Дата',
+    'Культура',
+    'Ринок',
+    `Ціна (₴/${unitShort})`,
+    `Ціна ($/${unitShort})`,
+    `Ціна (€/${unitShort})`,
+    `Ціна ₴ (курс ${baseYear})`,
+    'Курс НБУ ₴/$',
+    'Курс НБУ ₴/€',
+    'Режим',
   ];
-  const lines = [header.join(',')];
+  const lines = [header.join(';')];
 
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
 
+  const modeSummary = [
+    saleBasis === 'cpt' ? 'Порт (FOB/CPT)' : 'Елеватор (EXW)',
+    vatRate > 0 ? `+${vatRate}% ПДВ` : 'Без ПДВ',
+    paymentForm === 'f2' ? `Ф2 (−${f2DiscountPct}%)` : 'Ф1',
+    useRealCpi ? 'ІСЦ' : '',
+    customUsdRate !== null ? `Курс ${customUsdRate.toFixed(2)}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   for (const s of selectedSeries) {
-    for (const [d, usd, eur, uah] of s.points) {
+    for (const pt of s.points) {
+      const [d, usd, eur, uah] = pt;
       if (d < startDate || d > endDate) continue;
       if (usd === null || eur === null || uah === null) continue;
       const fx = lookupFxNearest(fxDaily, d);
-      const uahFixed = Math.round(usd * baseUsdRate * 100) / 100;
+      const dispUah = computeDisplayPrice(
+        pt,
+        'uah',
+        baseUsdRate,
+        unitMode,
+        s.kg_factor,
+        cpiMap,
+        useRealCpi,
+        latestCpiIndex,
+        vatRate,
+        customUsdRate,
+        saleBasis,
+        s.id,
+        logisticsUah,
+        paymentForm,
+        f2DiscountPct,
+      );
+      const dispUsd = computeDisplayPrice(
+        pt,
+        'usd',
+        baseUsdRate,
+        unitMode,
+        s.kg_factor,
+        cpiMap,
+        false,
+        latestCpiIndex,
+        vatRate,
+        null,
+        saleBasis,
+        s.id,
+        logisticsUah,
+        paymentForm,
+        f2DiscountPct,
+      );
+      const dispEur = computeDisplayPrice(
+        pt,
+        'eur',
+        baseUsdRate,
+        unitMode,
+        s.kg_factor,
+        cpiMap,
+        false,
+        latestCpiIndex,
+        vatRate,
+        null,
+        saleBasis,
+        s.id,
+        logisticsUah,
+        paymentForm,
+        f2DiscountPct,
+      );
+      const dispFixed = computeDisplayPrice(
+        pt,
+        'uah_fixed',
+        baseUsdRate,
+        unitMode,
+        s.kg_factor,
+        cpiMap,
+        false,
+        latestCpiIndex,
+        vatRate,
+        null,
+        saleBasis,
+        s.id,
+        logisticsUah,
+        paymentForm,
+        f2DiscountPct,
+      );
+      const decimals = unitMode === 'kg' ? 3 : 2;
       lines.push(
         [
           d,
-          esc(s.id),
-          esc(s.name_uk),
-          esc(s.basis),
-          usd.toFixed(2),
-          eur.toFixed(2),
-          uah.toFixed(2),
-          uahFixed.toFixed(2),
-          fx ? fx.usd_uah.toFixed(4) : '',
-          fx ? fx.eur_uah.toFixed(4) : '',
-        ].join(','),
+          esc(s.short_uk),
+          esc(s.basis_badge || s.basis),
+          fmtUkNum(dispUah, decimals),
+          fmtUkNum(dispUsd, decimals),
+          fmtUkNum(dispEur, decimals),
+          fmtUkNum(dispFixed, decimals),
+          fx ? fmtUkNum(fx.usd_uah, 4) : '',
+          fx ? fmtUkNum(fx.eur_uah, 4) : '',
+          esc(modeSummary),
+        ].join(';'),
       );
     }
   }
@@ -143,16 +261,23 @@ export interface ParsedCustomCsvResult {
   duplicateCount: number;
 }
 
+export interface ParsedCustomCsvMultiResult {
+  seriesList: CropSeries[];
+  rowCount: number;
+  skippedCount: number;
+  duplicateCount: number;
+}
+
 let customSeriesSeq = 0;
 
-export function parseUserCsv(
+export function parseUserCsvSeriesList(
   csvText: string,
   seriesTitle: string,
   defaultCurrency: 'USD' | 'EUR' | 'UAH',
   defaultUnit: 'tonne' | 'kg',
   fxDaily: FxDailyTuple[],
-): ParsedCustomCsvResult {
-  const rawLines = csvText
+): ParsedCustomCsvMultiResult {
+  let rawLines = csvText
     .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -162,7 +287,18 @@ export function parseUserCsv(
     throw new Error('Файл CSV порожній.');
   }
 
-  const sep = rawLines[0].includes('\t') ? '\t' : rawLines[0].includes(';') ? ';' : ',';
+  let explicitSep: string | null = null;
+  if (/^sep=./i.test(rawLines[0])) {
+    explicitSep = rawLines[0].slice(4, 5);
+    rawLines = rawLines.slice(1);
+    if (rawLines.length === 0) {
+      throw new Error('Файл CSV не містить рядків із даними.');
+    }
+  }
+
+  const sep =
+    explicitSep ??
+    (rawLines[0].includes('\t') ? '\t' : rawLines[0].includes(';') ? ';' : ',');
   const firstCols = splitCsvLine(rawLines[0], sep).map((c) => c.toLowerCase());
 
   const hasHeader = firstCols.some((c) =>
@@ -181,14 +317,23 @@ export function parseUserCsv(
 
   let dateIdx = 0;
   let priceIdx = 1;
+  let cropIdx = -1;
   let curIdx = -1;
   let unitIdx = -1;
   let forcedExportCurrency: 'USD' | 'EUR' | 'UAH' | null = null;
+  let forcedExportUnit: 'tonne' | 'kg' | null = null;
   let startIdx = 0;
 
   if (hasHeader) {
     startIdx = 1;
     dateIdx = firstCols.findIndex((c) => c.includes('date') || c.includes('дат'));
+    cropIdx = firstCols.findIndex(
+      (c) =>
+        c === 'культура' ||
+        c === 'назва' ||
+        c === 'crop' ||
+        c === 'crop_name_uk',
+    );
     priceIdx = firstCols.findIndex((c) => c.includes('price') || c.includes('цін'));
     if (priceIdx < 0) {
       const uahCol = firstCols.indexOf('uah_per_t');
@@ -204,6 +349,20 @@ export function parseUserCsv(
         priceIdx = eurCol;
         forcedExportCurrency = 'EUR';
       }
+    } else {
+      const priceHeader = firstCols[priceIdx] ?? '';
+      if (priceHeader.includes('₴') || priceHeader.includes('uah') || priceHeader.includes('грн')) {
+        forcedExportCurrency = 'UAH';
+      } else if (priceHeader.includes('$') || priceHeader.includes('usd')) {
+        forcedExportCurrency = 'USD';
+      } else if (priceHeader.includes('€') || priceHeader.includes('eur')) {
+        forcedExportCurrency = 'EUR';
+      }
+      if (priceHeader.includes('/кг') || priceHeader.includes('/kg') || priceHeader.includes('/л')) {
+        forcedExportUnit = 'kg';
+      } else if (priceHeader.includes('/т') || priceHeader.includes('/t')) {
+        forcedExportUnit = 'tonne';
+      }
     }
     curIdx = firstCols.findIndex((c) => c.includes('curr') || c.includes('вал'));
     unitIdx = firstCols.findIndex(
@@ -218,7 +377,7 @@ export function parseUserCsv(
     if (priceIdx < 0) priceIdx = 1;
   }
 
-  const pointsByDate = new Map<string, PricePointTuple>();
+  const groupedPoints = new Map<string, Map<string, PricePointTuple>>();
   let skippedCount = 0;
   let duplicateCount = 0;
 
@@ -238,7 +397,8 @@ export function parseUserCsv(
         ? parseCurrencyToken(cols[curIdx] ?? '', defaultCurrency)
         : defaultCurrency;
 
-    const rowUnitRaw = unitIdx >= 0 ? (cols[unitIdx] ?? '').toLowerCase() : defaultUnit;
+    const effDefaultUnit = forcedExportUnit ?? defaultUnit;
+    const rowUnitRaw = unitIdx >= 0 ? (cols[unitIdx] ?? '').toLowerCase() : effDefaultUnit;
     const isKg = rowUnitRaw === 'kg' || rowUnitRaw === 'кг' || rowUnitRaw === 'л';
     const perTonne = isKg ? rawVal * 1000 : rawVal;
 
@@ -265,10 +425,19 @@ export function parseUserCsv(
       eur = perTonne / fx.eur_uah;
     }
 
-    if (pointsByDate.has(dIso)) {
+    const groupKey =
+      cropIdx >= 0 && (cols[cropIdx] ?? '').trim()
+        ? (cols[cropIdx] ?? '').trim()
+        : '__default__';
+    let groupMap = groupedPoints.get(groupKey);
+    if (!groupMap) {
+      groupMap = new Map<string, PricePointTuple>();
+      groupedPoints.set(groupKey, groupMap);
+    }
+    if (groupMap.has(dIso)) {
       duplicateCount += 1;
     }
-    pointsByDate.set(dIso, [
+    groupMap.set(dIso, [
       dIso,
       Math.round(usd * 100) / 100,
       Math.round(eur * 100) / 100,
@@ -276,40 +445,76 @@ export function parseUserCsv(
     ]);
   }
 
-  const points = Array.from(pointsByDate.values()).sort((a, b) => a[0].localeCompare(b[0]));
+  const effCur = forcedExportCurrency ?? defaultCurrency;
+  const effUnit = forcedExportUnit ?? defaultUnit;
+  const seriesColors = ['#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#ec4899'];
+  const seriesList: CropSeries[] = [];
+  let totalRows = 0;
 
-  if (points.length === 0) {
-    throw new Error('Не знайдено жодного валідного рядка формату: date,price[,currency,unit].');
+  let colorIdx = 0;
+  for (const [groupKey, map] of groupedPoints.entries()) {
+    const points = Array.from(map.values()).sort((a, b) => a[0].localeCompare(b[0]));
+    if (points.length === 0) continue;
+    totalRows += points.length;
+    customSeriesSeq += 1;
+    const isMultiGroup = groupedPoints.size > 1 && groupKey !== '__default__';
+    const label = isMultiGroup
+      ? groupKey
+      : seriesTitle.trim() || (groupKey !== '__default__' ? groupKey : 'Мій CSV');
+    seriesList.push({
+      id: `custom_${Date.now()}_${customSeriesSeq}`,
+      crop_group: 'custom',
+      crop_group_uk: 'Власні дані',
+      category: 'grains',
+      name_uk: label,
+      short_uk: label,
+      market_layer: 'custom',
+      also_show_in_ua: true,
+      basis: 'Імпортовано користувачем (CSV)',
+      basis_badge: 'Мій CSV',
+      native_currency: effCur,
+      native_unit: `${effCur}/${effUnit === 'kg' ? 'кг' : 'т'}`,
+      kg_factor: 0.001,
+      unit_label_small: 'кг',
+      frequency: 'custom',
+      color: seriesColors[colorIdx % seriesColors.length],
+      default_active: true,
+      source_name: 'Локальний CSV користувача',
+      source_url: 'local://csv',
+      coverage_start: points[0][0],
+      coverage_end: points[points.length - 1][0],
+      point_count: points.length,
+      gap_count: 0,
+      points,
+    });
+    colorIdx += 1;
   }
 
-  const effCur = forcedExportCurrency ?? defaultCurrency;
-  customSeriesSeq += 1;
-  const series: CropSeries = {
-    id: `custom_${Date.now()}_${customSeriesSeq}`,
-    crop_group: 'custom',
-    crop_group_uk: 'Власні дані',
-    category: 'grains',
-    name_uk: seriesTitle.trim() || 'Користувацький CSV',
-    short_uk: seriesTitle.trim() || 'Мій CSV',
-    market_layer: 'custom',
-    also_show_in_ua: true,
-    basis: 'Імпортовано користувачем (CSV)',
-    basis_badge: 'Мій CSV',
-    native_currency: effCur,
-    native_unit: `${effCur}/${defaultUnit === 'kg' ? 'кг' : 'т'}`,
-    kg_factor: 0.001,
-    unit_label_small: 'кг',
-    frequency: 'custom',
-    color: '#0ea5e9',
-    default_active: true,
-    source_name: 'Локальний CSV користувача',
-    source_url: 'local://csv',
-    coverage_start: points[0][0],
-    coverage_end: points[points.length - 1][0],
-    point_count: points.length,
-    gap_count: 0,
-    points,
-  };
+  if (seriesList.length === 0) {
+    throw new Error('Не знайдено жодного валідного рядка формату: Дата;Ціна;Валюта;Одиниця.');
+  }
 
-  return { series, rowCount: points.length, skippedCount, duplicateCount };
+  return { seriesList, rowCount: totalRows, skippedCount, duplicateCount };
+}
+
+export function parseUserCsv(
+  csvText: string,
+  seriesTitle: string,
+  defaultCurrency: 'USD' | 'EUR' | 'UAH',
+  defaultUnit: 'tonne' | 'kg',
+  fxDaily: FxDailyTuple[],
+): ParsedCustomCsvResult {
+  const multi = parseUserCsvSeriesList(
+    csvText,
+    seriesTitle,
+    defaultCurrency,
+    defaultUnit,
+    fxDaily,
+  );
+  return {
+    series: multi.seriesList[0],
+    rowCount: multi.seriesList[0].point_count,
+    skippedCount: multi.skippedCount,
+    duplicateCount: multi.duplicateCount,
+  };
 }

@@ -312,23 +312,18 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                         <CropIcon seriesId={s.id} cropGroupUk={s.crop_group_uk} size={17} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: dotColor }}
-                            />
-                            <span className="truncate text-[13px] font-bold text-[var(--ink-primary)]">
-                              {s.short_uk}
-                            </span>
-                          </span>
-                          <span className="shrink-0 font-mono-num text-xs font-bold text-[var(--ink-primary)]">
-                            {getLatestFormatted(s)}
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: dotColor }}
+                          />
+                          <span className="truncate text-[13px] font-bold text-[var(--ink-primary)]">
+                            {s.short_uk}
                           </span>
                         </div>
-                        <div className="mt-0.5 flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
+                        <div className="mt-1 flex items-center justify-between gap-2">
                           <span
-                            className={`rounded px-1.5 py-px text-[10.5px] font-bold ${
+                            className={`whitespace-nowrap rounded px-1.5 py-px text-[10.5px] font-bold ${
                               s.market_layer === 'ua'
                                 ? 'bg-[var(--gold-tint)] text-[var(--gold-ink)]'
                                 : 'bg-[var(--bg-recess)] text-[var(--ink-secondary)]'
@@ -336,10 +331,13 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                           >
                             {s.basis_badge}
                           </span>
-                          <span className="truncate text-[11px]">
-                            {s.frequency === 'weekly' ? 'щотижня' : 'щомісяця'}, до{' '}
-                            {s.coverage_end.slice(0, 7)}
+                          <span className="shrink-0 font-mono-num text-xs font-bold text-[var(--ink-primary)]">
+                            {getLatestFormatted(s)}
                           </span>
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)]">
+                          {s.frequency === 'weekly' ? 'щотижня' : 'щомісяця'}, до{' '}
+                          {s.coverage_end.slice(0, 7)}
                         </div>
                       </div>
                     </label>

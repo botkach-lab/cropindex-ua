@@ -1,6 +1,8 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   Calendar,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileSpreadsheet,
   Moon,
@@ -53,6 +55,8 @@ interface HeaderControlsProps {
   fxEndDate: string;
   latestUsdRate: number | null;
   activeFilterCount: number;
+  filtersOpen: boolean;
+  onToggleFiltersOpen: () => void;
   onOpenMobileFilters: () => void;
   onExportCsv: () => void;
   onExportPng: () => void;
@@ -92,6 +96,8 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
   fxEndDate,
   latestUsdRate,
   activeFilterCount,
+  filtersOpen,
+  onToggleFiltersOpen,
   onOpenMobileFilters,
   onExportCsv,
   onExportPng,
@@ -125,56 +131,37 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
       ? `Елеватор EXW (зерно порт −${logisticsUah.toLocaleString('uk-UA')} ₴/т)`
       : `Порт FOB/CPT (зерно елеватор +${logisticsUah.toLocaleString('uk-UA')} ₴/т)`;
 
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const btnRefs = useRef<Record<CurrencyMode, HTMLDivElement | null>>({
-    usd: null,
-    eur: null,
-    uah: null,
-    uah_fixed: null,
-  });
-  const [lensStyle, setLensStyle] = useState<{ x: number; w: number }>({ x: 4, w: 0 });
-
-  useLayoutEffect(() => {
-    const updateLens = () => {
-      const el = btnRefs.current[currencyMode];
-      if (!el) return;
-      setLensStyle({ x: el.offsetLeft, w: el.offsetWidth });
-    };
-    updateLens();
-    const ro = new ResizeObserver(updateLens);
-    if (trackRef.current) ro.observe(trackRef.current);
-    return () => ro.disconnect();
-  }, [currencyMode, baseYear]);
-
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface-strong)] backdrop-blur-md">
       <div className="mx-auto max-w-[1680px] px-3 sm:px-4">
         {/* TOP ROW: Compact Mobile (48px) / Desktop (58px) */}
-        <div className="flex h-12 items-center justify-between gap-2 lg:h-[58px]">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="landscape-header-top flex h-12 items-center justify-between gap-2 lg:h-[58px]">
+          <div className="flex min-w-0 items-center gap-2">
             <div className="glass-icon-well h-8 w-8 shrink-0 rounded-xl sm:h-9 sm:w-9">
               <CropIcon seriesId="wheat_ua_exw" size={21} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-editorial truncate text-[16px] font-bold tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[19px]">
-                  АгроАналітика Україна
+                <h1 className="font-editorial truncate text-[15px] font-bold tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+                  <span>АгроАналітика</span>
+                  <span className="hidden sm:inline"> Україна</span>
                 </h1>
                 <span className="hidden rounded-full border border-[var(--border-hairline)] bg-[var(--gold-tint)] px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-[var(--gold-ink)] sm:inline-block">
                   2019–{fxEndDate.split('-').reverse().join('.')}
                 </span>
               </div>
-              <p className="hidden text-[10px] font-semibold tracking-[0.06em] text-[var(--ink-secondary)] uppercase lg:block">
+              <p className="hidden text-[10px] font-semibold tracking-[0.06em] text-[var(--ink-secondary)] uppercase xl:block">
                 Аналітичний Атлас Агроринку
               </p>
             </div>
           </div>
 
           {/* Mobile right cluster: Live NBU chip + Day/Night key + Filters key */}
-          <div className="flex items-center gap-1.5 lg:hidden">
+          <div className="flex shrink-0 items-center gap-1 lg:hidden">
             {latestUsdRate !== null && (
-              <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-2 py-1 font-mono-num text-xs font-semibold text-[var(--ink-primary)]">
-                ₴{latestUsdRate.toFixed(2)}/$
+              <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-1.5 py-1 font-mono-num text-[11px] font-semibold text-[var(--ink-primary)] sm:px-2 sm:text-xs">
+                ₴{latestUsdRate.toFixed(2)}
+                <span className="hidden sm:inline">/$</span>
               </span>
             )}
             <button
@@ -182,7 +169,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
               data-testid="mobile-large-text-btn"
               aria-label="Перемкнути великий шрифт"
               onClick={onToggleLargeText}
-              className={`glass-key inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl px-2 text-xs font-extrabold ${
+              className={`glass-key hidden min-h-[40px] min-w-[40px] items-center justify-center rounded-xl px-2 text-xs font-extrabold min-[460px]:inline-flex ${
                 largeText ? 'glass-key-active' : ''
               }`}
               title="Збільшити розмір шрифту (А+)"
@@ -194,7 +181,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
               data-testid="mobile-theme-toggle-btn"
               aria-label={theme === 'dark' ? 'Увімкнути денний режим' : 'Увімкнути нічний режим'}
               onClick={onToggleTheme}
-              className="glass-key inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl px-2"
+              className="glass-key inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl px-2"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-[var(--accent-gold)]" />
@@ -206,7 +193,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
               type="button"
               data-testid="mobile-filters-btn"
               onClick={onOpenMobileFilters}
-              className="glass-key relative inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold"
+              className="glass-key relative inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
               <span>Фільтри</span>
@@ -218,74 +205,67 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
             </button>
           </div>
 
-          {/* Desktop 4-Way Sliding Glass Currency Switcher + Day/Night Toggle + Export */}
-          <div className="hidden items-center gap-2 lg:flex">
+          {/* Desktop 4-Way Tactile Glass Currency Switcher + Collapsible Filters Key + Day/Night + Export */}
+          <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
             <div
-              ref={trackRef}
-              className="currency-track rounded-2xl p-1"
+              className="currency-track shrink-0 gap-0.5 whitespace-nowrap rounded-2xl p-1"
               role="group"
               aria-label="Режим валюти та курсу"
             >
-              {lensStyle.w > 0 && (
-                <div
-                  className="currency-lens"
-                  style={{
-                    width: `${lensStyle.w}px`,
-                    transform: `translateX(${lensStyle.x}px)`,
-                  }}
-                />
-              )}
-
               {(
                 [
-                  ['usd', '$ USD'],
-                  ['eur', '€ EUR'],
-                  ['uah', '₴ НБУ на дату'],
+                  ['usd', '$ USD', ''],
+                  ['eur', '€ EUR', ''],
+                  ['uah', '₴ НБУ', ' на дату'],
                 ] as const
-              ).map(([mode, label]) => {
+              ).map(([mode, shortLabel, longSuffix]) => {
                 const active = currencyMode === mode;
                 return (
                   <div
                     key={mode}
-                    ref={(el) => {
-                      btnRefs.current[mode] = el;
-                    }}
-                    className="relative z-10"
+                    className={`relative z-10 shrink-0 rounded-[10px] border transition-colors ${
+                      active
+                        ? 'currency-pill-active'
+                        : 'border-transparent'
+                    }`}
                   >
                     <button
                       type="button"
                       data-testid={`mode-${mode}`}
                       onClick={() => onCurrencyModeChange(mode)}
-                      className={`rounded-[10px] px-3 py-1.5 text-[13px] font-bold transition-colors ${
+                      className={`whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-[12.5px] font-bold transition-colors xl:px-3 xl:text-[13px] ${
                         active
                           ? 'text-[var(--lens-text)]'
                           : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                       }`}
                     >
-                      {label}
+                      {shortLabel}
+                      {longSuffix && <span className="hidden xl:inline">{longSuffix}</span>}
                     </button>
                   </div>
                 );
               })}
 
               <div
-                ref={(el) => {
-                  btnRefs.current.uah_fixed = el;
-                }}
-                className="relative z-10 flex items-center"
+                className={`relative z-10 flex shrink-0 items-center whitespace-nowrap rounded-[10px] border transition-colors ${
+                  currencyMode === 'uah_fixed'
+                    ? 'currency-pill-active'
+                    : 'border-transparent'
+                }`}
               >
                 <button
                   type="button"
                   data-testid="mode-uah-fixed"
                   onClick={() => onCurrencyModeChange('uah_fixed')}
-                  className={`py-1.5 pl-3 pr-1.5 text-[13px] font-bold transition-colors ${
+                  className={`whitespace-nowrap py-1.5 pl-2.5 pr-1 text-[12.5px] font-bold transition-colors xl:pl-3 xl:pr-1.5 xl:text-[13px] ${
                     currencyMode === 'uah_fixed'
                       ? 'text-[var(--lens-text)]'
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                   title="Перераховує USD-ціну за стабільним курсом базового року — прибирає девальвацію гривні"
                 >
-                  ₴ Без девальвації
+                  <span className="xl:hidden">₴ Фікс</span>
+                  <span className="hidden xl:inline">₴ Без девальвації</span>
                 </button>
                 <select
                   aria-label="Базовий стабільний рік"
@@ -313,6 +293,30 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
                 </select>
               </div>
             </div>
+
+            <button
+              type="button"
+              data-testid="toggle-header-filters-btn"
+              aria-expanded={filtersOpen}
+              onClick={onToggleFiltersOpen}
+              className={`glass-key inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold ${
+                !filtersOpen && activeFilterCount > 0 ? 'glass-key-atlas-active text-[var(--gold-ink)]' : ''
+              }`}
+              title={filtersOpen ? 'Згорнути верхню панель фільтрів' : 'Показати верхню панель фільтрів'}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+              <span>Фільтри</span>
+              {!filtersOpen && activeFilterCount > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 font-mono-num text-[10px] font-bold text-[var(--accent-contrast)]">
+                  {activeFilterCount}
+                </span>
+              )}
+              {filtersOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 opacity-75" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 opacity-75" />
+              )}
+            </button>
 
             <button
               type="button"
@@ -371,9 +375,9 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
         </div>
 
         {/* MOBILE ROW 2: Equal-width 4-Way Tactile Glass Currency Bar */}
-        <div className="pb-2 lg:hidden">
+        <div className="landscape-currency-wrap pb-2 lg:hidden">
           <div
-            className="grid h-10 grid-cols-4 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-1"
+            className="landscape-currency-bar grid min-h-[48px] grid-cols-4 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-1"
             role="group"
             aria-label="Мобільний перемикач валюти"
           >
@@ -391,7 +395,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
                   key={m}
                   type="button"
                   onClick={() => onCurrencyModeChange(m)}
-                  className={`rounded-lg text-xs font-bold transition-all duration-150 ${
+                  className={`min-h-[40px] rounded-lg text-xs font-bold transition-all duration-150 ${
                     active
                       ? 'glass-key-active shadow-xs'
                       : 'text-[var(--ink-secondary)]'
@@ -426,8 +430,12 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
           )}
         </div>
 
-        {/* DESKTOP ROW 2: Crisp 2-nd row keeping 100% of original analytical filters in tactile capsules */}
-        <div className="hidden min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] py-1.5 text-xs lg:flex">
+        {/* DESKTOP ROW 2: Collapsible analytical filters in tactile capsules */}
+        {filtersOpen && (
+          <div
+            data-testid="header-filters-row"
+            className="hidden min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] py-1.5 text-xs lg:flex"
+          >
           <div className="flex flex-wrap items-center gap-2">
             {/* Market layer */}
             <div className="flex items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-0.5">
@@ -690,11 +698,12 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* Live Mode Hint Strip */}
         <div
           data-testid="mode-hint-bar"
-          className="hidden items-center justify-between border-t border-[var(--border-hairline)] py-1 text-[11px] text-[var(--ink-secondary)] lg:flex"
+          className="hidden items-center justify-between gap-3 border-t border-[var(--border-hairline)] py-1 text-[11px] text-[var(--ink-secondary)] lg:flex"
         >
           <span className="truncate">
             Активний режим: <strong className="text-[var(--ink-primary)]">{currencyLabel}</strong> ·{' '}
@@ -706,9 +715,20 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
             <span>{unitMode === 'kg' ? 'За кг/л' : 'За тонну'}</span>
             {useRealCpi && isCpiApplicable ? ' · З урахуванням інфляції (ІСЦ)' : ''}
           </span>
-          <span className="shrink-0 font-mono-num">
-            Оновлено до {maxDate}
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            {!filtersOpen && (
+              <button
+                type="button"
+                onClick={onToggleFiltersOpen}
+                className="font-bold text-[var(--gold-ink)] underline hover:text-[var(--ink-primary)]"
+              >
+                Показати фільтри
+              </button>
+            )}
+            <span className="font-mono-num">
+              Оновлено до {maxDate}
+            </span>
+          </div>
         </div>
       </div>
     </header>

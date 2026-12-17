@@ -427,6 +427,8 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         });
       });
 
+      const isNarrowHeatmap =
+        (typeof window !== 'undefined' && window.innerWidth < 640) || el.clientWidth < 520;
       const fmtCell = (v: number) =>
         unitMode === 'kg' ? v.toFixed(2) : Math.round(v).toLocaleString('uk-UA');
 
@@ -444,7 +446,12 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
             return `<strong>${hmYears[yIdx]} · ${MONTHS_UK[mIdx]}</strong><br/>Ціна: <strong style="font-family:'IBM Plex Mono',monospace">${fmtCell(val)} ${activeSym}</strong>`;
           },
         },
-        grid: { left: 54, right: 16, top: 14, bottom: 54 },
+        grid: {
+          left: isNarrowHeatmap ? 44 : 54,
+          right: isNarrowHeatmap ? 10 : 16,
+          top: 14,
+          bottom: 54,
+        },
         xAxis: {
           type: 'category',
           data: MONTHS_UK,
@@ -479,7 +486,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
             type: 'heatmap',
             data: hmData,
             label: {
-              show: true,
+              show: !isNarrowHeatmap,
               fontSize: 10,
               fontFamily: 'IBM Plex Mono, monospace',
               color: isDark ? '#FAF7F0' : '#101814',
@@ -1490,7 +1497,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                       seasonView === 'band' ? 'glass-key-active' : 'text-[var(--ink-secondary)]'
                     }`}
                   >
-                    Коридор 5р
+                    Коридор років
                   </button>
                   <button
                     type="button"
