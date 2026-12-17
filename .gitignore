@@ -4,3 +4,4 @@ dist/
 *.log
 etl/__pycache__/
 .pytest_cache/
+.firebase/

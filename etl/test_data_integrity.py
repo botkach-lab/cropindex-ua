@@ -47,7 +47,8 @@ class TestAgroDatasetIntegrity(unittest.TestCase):
         fx = self.data["fx_daily"]
         self.assertGreaterEqual(len(fx), 2800)
         self.assertEqual(fx[0][0], "2019-01-01")
-        self.assertEqual(fx[-1][0], "2026-12-16")
+        self.assertGreaterEqual(fx[-1][0], "2026-12-16")
+        self.assertEqual(fx[-1][0], self.data["meta"]["fx_end_date"])
 
         avg_2021 = self.data["meta"]["base_rates"]["2021"]["usd_uah"]
         self.assertGreater(avg_2021, 27.0)
@@ -104,7 +105,7 @@ class TestAgroDatasetIntegrity(unittest.TestCase):
         for ev in events:
             self.assertTrue(re.match(r"^\d{4}-\d{2}-\d{2}$", ev["date"]))
             self.assertGreaterEqual(ev["date"], "2019-01-01")
-            self.assertLessEqual(ev["date"], "2026-12-16")
+            self.assertLessEqual(ev["date"], self.data["meta"]["fx_end_date"])
             self.assertIn(ev["category"], valid_cats)
             self.assertTrue(ev["title_uk"])
             self.assertTrue(ev["impact_uk"])
