@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PanelLeftOpen } from 'lucide-react';
 import type {
   AgroDataset,
@@ -525,6 +525,35 @@ export function App() {
     setMobileTab('crops');
   }, []);
 
+  const pendingChartAnchorRef = useRef<number | null>(null);
+
+  const handleMarketLayerChange = useCallback((nextLayer: MarketLayer) => {
+    const chartEl = desktopChartSectionRef.current?.querySelector<HTMLElement>(
+      '[data-testid="main-price-chart"]',
+    );
+    if (chartEl && window.scrollY > 40) {
+      pendingChartAnchorRef.current = chartEl.getBoundingClientRect().top;
+    } else {
+      pendingChartAnchorRef.current = null;
+    }
+    setMarketLayer(nextLayer);
+  }, []);
+
+  useLayoutEffect(() => {
+    const prevTop = pendingChartAnchorRef.current;
+    if (prevTop === null) return;
+    pendingChartAnchorRef.current = null;
+    const chartEl = desktopChartSectionRef.current?.querySelector<HTMLElement>(
+      '[data-testid="main-price-chart"]',
+    );
+    if (!chartEl) return;
+    const nextTop = chartEl.getBoundingClientRect().top;
+    const delta = nextTop - prevTop;
+    if (Math.abs(delta) > 2) {
+      window.scrollBy({ top: delta, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [marketLayer]);
+
   const handleRangeChange = useCallback((s: string, e: string) => {
     setStartDate(s);
     setEndDate(e);
@@ -757,7 +786,7 @@ export function App() {
         onBaseYearChange={setBaseYear}
         baseRates={dataset.meta.base_rates}
         marketLayer={marketLayer}
-        onMarketLayerChange={setMarketLayer}
+        onMarketLayerChange={handleMarketLayerChange}
         scaleMode={scaleMode}
         onScaleModeChange={setScaleMode}
         unitMode={unitMode}
@@ -813,7 +842,7 @@ export function App() {
               selectedIds={selectedIds}
               visibleSelectedCount={selectedSeries.length}
               marketLayer={marketLayer}
-              onMarketLayerChange={setMarketLayer}
+              onMarketLayerChange={handleMarketLayerChange}
               onToggleSeries={handleToggleSeries}
               onResetDefaults={handleResetDefaults}
               onOpenCsvImport={() => setCsvModalOpen(true)}
@@ -1014,7 +1043,7 @@ export function App() {
         isOpen={filtersSheetOpen}
         onClose={() => setFiltersSheetOpen(false)}
         marketLayer={marketLayer}
-        onMarketLayerChange={setMarketLayer}
+        onMarketLayerChange={handleMarketLayerChange}
         scaleMode={scaleMode}
         onScaleModeChange={setScaleMode}
         commonAnchorDate={commonAnchorDate}

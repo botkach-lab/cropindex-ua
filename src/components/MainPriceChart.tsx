@@ -152,10 +152,14 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
 
     const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
     const [isZoomed, setIsZoomed] = useState(false);
+    const [touchPanMode, setTouchPanMode] = useState<'inspect' | 'pan'>('inspect');
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [isCompact, setIsCompact] = useState<boolean>(
       typeof window !== 'undefined' ? window.innerWidth < 640 : false,
     );
+    const isTouchDevice =
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
 
     const activeDate = hoveredDate ?? pinnedDate;
     const activeCustomUsdRate =
@@ -168,11 +172,19 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
 
     useEffect(() => {
       if (!isFullscreen) return undefined;
+      const prevHtmlOverflow = document.documentElement.style.overflow;
+      const prevBodyOverflow = document.body.style.overflow;
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
       const onKey = (e: KeyboardEvent) => {
         if (e.key === 'Escape') setIsFullscreen(false);
       };
       window.addEventListener('keydown', onKey);
-      return () => window.removeEventListener('keydown', onKey);
+      return () => {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+        window.removeEventListener('keydown', onKey);
+      };
     }, [isFullscreen]);
 
     const handleResetZoom = () => {
@@ -887,7 +899,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
           splitLine: { lineStyle: { color: splitLineCol } },
         },
         dataZoom:
-          isCompact && !isFullscreen
+          isCompact && !isFullscreen && !isZoomed
             ? [
                 {
                   type: 'inside',
@@ -897,7 +909,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                   start: zoomRangeRef.current.start,
                   end: zoomRangeRef.current.end,
                   zoomOnMouseWheel: true,
-                  moveOnMouseMove: true,
+                  moveOnMouseMove: isTouchDevice ? touchPanMode === 'pan' : true,
                   moveOnMouseWheel: false,
                 },
               ]
@@ -910,7 +922,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                   start: zoomRangeRef.current.start,
                   end: zoomRangeRef.current.end,
                   zoomOnMouseWheel: true,
-                  moveOnMouseMove: true,
+                  moveOnMouseMove: isTouchDevice ? touchPanMode === 'pan' : true,
                   moveOnMouseWheel: false,
                 },
                 {
@@ -1095,6 +1107,9 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
       pinnedDate,
       isCompact,
       isFullscreen,
+      isZoomed,
+      isTouchDevice,
+      touchPanMode,
       theme,
     ]);
 
@@ -1105,7 +1120,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         aria-label={isFullscreen ? 'Графік на весь екран' : undefined}
         className={
           isFullscreen
-            ? 'fixed inset-0 z-[90] flex flex-col overscroll-contain bg-[var(--bg-surface-solid)] p-2 sm:p-4'
+            ? 'fixed inset-0 z-[90] flex h-[100dvh] w-screen flex-col overflow-hidden overscroll-none bg-[var(--bg-surface-solid)] p-2 sm:p-4'
             : 'glass-card flex flex-col rounded-2xl'
         }
       >
@@ -1248,18 +1263,31 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {isZoomed && (
-              <button
-                type="button"
-                data-testid="reset-zoom-btn"
-                onClick={handleResetZoom}
-                className="glass-key glass-key-atlas-active inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold text-[var(--gold-ink)]"
-                title="Скинути масштаб (або двічі клацніть по графіку)"
-              >
-                <ZoomOut className="h-3.5 w-3.5" />
-                <span>Скинути зум</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-testid="touch-pan-toggle"
+                  onClick={() => setTouchPanMode((m) => (m === 'inspect' ? 'pan' : 'inspect'))}
+                  className={`glass-key inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold ${
+                    touchPanMode === 'pan' ? 'glass-key-atlas-active text-[var(--gold-ink)]' : ''
+                  }`}
+                  title="Перемикає дію пальця на збільшеному графіку: перегляд дат і цін або переміщення графіка"
+                >
+                  {touchPanMode === 'inspect' ? 'Пальцем: ціни' : 'Пальцем: рухати'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="reset-zoom-btn"
+                  onClick={handleResetZoom}
+                  className="glass-key glass-key-atlas-active inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold text-[var(--gold-ink)]"
+                  title="Скинути масштаб (або двічі клацніть по графіку)"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                  <span>Скинути зум</span>
+                </button>
+              </>
             )}
 
             <button
@@ -1352,6 +1380,51 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
           </div>
         </div>
 
+        {/* Always-visible Selected Crops Legend inside chart card */}
+        {selectedSeries.length > 0 && chartViewMode !== 'grid' && (
+          <div
+            data-testid="chart-crop-legend"
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-[var(--border-hairline)] bg-[var(--bg-recess)]/50 px-3 py-1.5 sm:flex-wrap sm:px-4"
+          >
+            {selectedSeries.map((s) => {
+              const dotCol = colorMap[s.id] ?? s.color;
+              const isFocused = focusedSeriesId === s.id;
+              const isDimmed = focusedSeriesId !== null && !isFocused;
+              return (
+                <div
+                  key={s.id}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold transition ${
+                    isFocused
+                      ? 'border-[var(--accent-gold)] bg-[var(--gold-tint)] text-[var(--ink-primary)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)]'
+                  } ${isDimmed ? 'opacity-50' : 'opacity-100'}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onToggleFocus(s.id)}
+                    title={isFocused ? 'Показати всі лінії' : `Сфокусувати ${s.name_uk}`}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: dotCol }}
+                    />
+                    <span>{s.short_uk}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Прибрати ${s.short_uk}`}
+                    onClick={() => onRemoveSeries(s.id)}
+                    className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--neg-tint)] hover:text-[var(--neg-ink)]"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Pinned Date HUD cleanly above chart canvas */}
         {pinnedDate && (
           <div
@@ -1421,8 +1494,8 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
               selectedSeries.length === 0 || chartViewMode === 'grid'
                 ? 'hidden'
                 : `${
-                    isFullscreen ? 'min-h-0 flex-1 w-full' : 'landscape-chart-box h-[280px] w-full sm:h-[420px]'
-                  } ${isZoomed ? 'cursor-grab active:cursor-grabbing' : ''}`
+                    isFullscreen ? 'min-h-[260px] flex-1 w-full' : 'landscape-chart-box h-[280px] w-full sm:h-[420px]'
+                  } ${isZoomed ? (isTouchDevice && touchPanMode === 'inspect' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing') : ''}`
             }
           />
 
@@ -1625,10 +1698,16 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
           )}
         </div>
 
-        {/* Non-blocking wrapped event pills cleanly below plot + permanent fixed-height detail slot (0px jump) */}
+        {/* Non-blocking event pills cleanly below plot */}
         {showEvents && visibleEvents.length > 0 && (
           <div className="hidden space-y-1.5 border-t border-[var(--border-hairline)] px-3 py-2 lg:block">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className={
+                isFullscreen
+                  ? 'no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1'
+                  : 'flex max-h-[116px] flex-wrap items-center gap-1.5 overflow-y-auto'
+              }
+            >
               {visibleEvents.map((ev) => {
                 const info = EVENT_CAT_INFO.find((c) => c.key === ev.category);
                 const color = theme === 'dark' ? info?.darkColor : info?.color;
@@ -1656,7 +1735,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                       onSelectEvent(ev.id);
                       onPinDate(ev.date);
                     }}
-                    className={`glass-key flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold ${
+                    className={`glass-key flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold ${
                       isSel ? 'glass-key-active' : ''
                     }`}
                   >
@@ -1670,26 +1749,28 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                 );
               })}
             </div>
-            <div
-              data-testid="event-pill-hover-detail"
-              className="flex h-[48px] shrink-0 items-center overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 text-xs text-[var(--ink-primary)]"
-            >
-              {hoveredEvent ? (
-                <p className="line-clamp-2 leading-snug">
-                  <strong className="font-mono-num text-[var(--gold-ink)]">
-                    {hoveredEvent.date}:
-                  </strong>{' '}
-                  <strong>{hoveredEvent.title_uk}</strong> —{' '}
+            {(!isFullscreen || hoveredEvent !== null) && (
+              <div
+                data-testid="event-pill-hover-detail"
+                className="flex h-[48px] shrink-0 items-center overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 text-xs text-[var(--ink-primary)]"
+              >
+                {hoveredEvent ? (
+                  <p className="line-clamp-2 leading-snug">
+                    <strong className="font-mono-num text-[var(--gold-ink)]">
+                      {hoveredEvent.date}:
+                    </strong>{' '}
+                    <strong>{hoveredEvent.title_uk}</strong> —{' '}
+                    <span className="text-[var(--ink-secondary)]">
+                      {hoveredEvent.impact_uk}
+                    </span>
+                  </p>
+                ) : (
                   <span className="text-[var(--ink-secondary)]">
-                    {hoveredEvent.impact_uk}
+                    Наведіть курсор на подію вище, щоб прочитати деталі, або натисніть — щоб закріпити дату на графіку.
                   </span>
-                </p>
-              ) : (
-                <span className="text-[var(--ink-secondary)]">
-                  Наведіть курсор на подію вище, щоб прочитати деталі, або натисніть — щоб закріпити дату на графіку.
-                </span>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

@@ -299,8 +299,16 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
             <h3 className="font-editorial text-[15px] font-bold text-[var(--ink-primary)]">
               Ціни в 4 валютах ({unitMode === 'kg' ? 'за кг/л' : 'за т'})
             </h3>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              {activeDate ? 'На обрану дату' : 'Останні котирування'}
+            <p data-testid="fx-matrix-date-label" className="text-xs text-[var(--ink-secondary)]">
+              {activeDate ? (
+                <>
+                  Станом на <strong className="font-mono-num text-[var(--ink-primary)]">{activeDate}</strong>
+                </>
+              ) : (
+                <>
+                  Останні котирування (до <span className="font-mono-num">{displayDate}</span>)
+                </>
+              )}
             </p>
           </div>
           <ChevronDown

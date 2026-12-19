@@ -191,6 +191,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
   );
   const [seasonView, setSeasonView] = useState<'lines' | 'band' | 'heatmap'>('lines');
   const [disabledSeasonYears, setDisabledSeasonYears] = useState<string[]>([]);
+  const [corridorOverlayYears, setCorridorOverlayYears] = useState<string[]>([maxDate.slice(0, 4)]);
   const [spreadAId, setSpreadAId] = useState<string>('rapeseed_pl');
   const [spreadBId, setSpreadBId] = useState<string>('wheat_ua_exw');
 
@@ -329,6 +330,23 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
     return Array.from(yrs).sort();
   }, [seasonSeries]);
 
+  const toggleSeasonYear = (yr: string) => {
+    setDisabledSeasonYears((prev) => {
+      if (prev.includes(yr)) {
+        return prev.filter((y) => y !== yr);
+      }
+      const activeCount = seasonAvailableYears.filter((y) => !prev.includes(y)).length;
+      if (activeCount <= 1) return prev;
+      return [...prev, yr];
+    });
+  };
+
+  const toggleCorridorOverlayYear = (yr: string) => {
+    setCorridorOverlayYears((prev) =>
+      prev.includes(yr) ? prev.filter((y) => y !== yr) : [...prev, yr].sort(),
+    );
+  };
+
   const activeSeasonYears = useMemo(() => {
     if (disabledSeasonYears.length === 0) return undefined;
     return seasonAvailableYears.filter((y) => !disabledSeasonYears.includes(y));
@@ -401,8 +419,10 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         ? `Середня (${seasonality.completeYearsUsed.join(', ')})`
         : 'Середня (немає обраних років)';
 
-    const yearLegendLabel = (yr: string) =>
-      yr === maxDate.slice(0, 4) ? `${yr} (неповний)` : yr;
+    const yearLegendLabel = (yr: string) => {
+      const filledMonths = (seasonality.byYear[yr] ?? []).filter((v) => v !== null).length;
+      return filledMonths < 12 ? `${yr} (неповний)` : yr;
+    };
 
     if (seasonView === 'heatmap') {
       const hmYears = seasonality.years.filter((y) => !disabledSeasonYears.includes(y));
@@ -512,7 +532,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
 
     if (seasonView === 'band') {
       const corridorYears = seasonality.completeYearsUsed;
-      const curYear = maxDate.slice(0, 4);
+      const overlayYears = corridorOverlayYears.filter((y) => seasonality.years.includes(y));
       const minLine: (number | null)[] = [];
       const maxLine: (number | null)[] = [];
       const bandDiff: (number | null)[] = [];
@@ -534,10 +554,15 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         }
       }
 
-      const showCurYear = !disabledSeasonYears.includes(curYear);
-      const curYearData = showCurYear
-        ? (seasonality.byYear[curYear] ?? Array(12).fill(null))
-        : Array(12).fill(null);
+      const overlaySeries = overlayYears.map((yr) => ({
+        name: yearLegendLabel(yr),
+        type: 'line' as const,
+        smooth: 0.2,
+        connectNulls: false,
+        lineStyle: { width: 2.8, color: yearMap[yr] ?? goldCol },
+        itemStyle: { color: yearMap[yr] ?? goldCol },
+        data: seasonality.byYear[yr] ?? Array(12).fill(null),
+      }));
       const fmtNum = (v: number | null) =>
         v === null ? '—' : `${unitMode === 'kg' ? v.toFixed(2) : Math.round(v).toLocaleString('uk-UA')} ${activeSym}`;
 
@@ -551,15 +576,23 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
           formatter: (params: unknown) => {
             const first = Array.isArray(params) ? (params[0] as { dataIndex?: number }) : undefined;
             const mIdx = first?.dataIndex ?? 0;
+            const overlayRows = overlayYears
+              .map(
+                (yr) =>
+                  `<div>${yearLegendLabel(yr)}: <strong style="font-family:'IBM Plex Mono',monospace;color:${yearMap[yr] ?? goldCol}">${fmtNum(seasonality.byYear[yr]?.[mIdx] ?? null)}</strong></div>`,
+              )
+              .join('');
             return `<div style="font-weight:700;margin-bottom:4px">${MONTHS_UK[mIdx]} (${corridorYears.join(', ') || 'без коридору'})</div>
               <div>Максимум: <strong style="font-family:'IBM Plex Mono',monospace">${fmtNum(maxLine[mIdx])}</strong></div>
               <div>Середня: <strong style="font-family:'IBM Plex Mono',monospace;color:${avgCol}">${fmtNum(seasonality.average[mIdx])}</strong></div>
               <div>Мінімум: <strong style="font-family:'IBM Plex Mono',monospace">${fmtNum(minLine[mIdx])}</strong></div>
-              <div>${yearLegendLabel(curYear)}: <strong style="font-family:'IBM Plex Mono',monospace;color:${yearMap[curYear] ?? goldCol}">${fmtNum(curYearData[mIdx])}</strong></div>`;
+              ${overlayRows}`;
           },
         },
         legend: {
           top: 0,
+          type: 'scroll',
+          data: ['Коридор Мін–Макс', avgSeriesName, ...overlaySeries.map((s) => s.name)],
           textStyle: { fontSize: 11, color: inkSec },
         },
         grid: { left: 54, right: 16, top: 36, bottom: 28 },
@@ -576,6 +609,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
             type: 'line',
             stack: 'corridor',
             symbol: 'none',
+            silent: true,
             lineStyle: { opacity: 0 },
             areaStyle: { opacity: 0 },
             data: minLine,
@@ -600,15 +634,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
             itemStyle: { color: avgCol },
             data: seasonality.average,
           },
-          {
-            name: yearLegendLabel(curYear),
-            type: 'line',
-            smooth: 0.2,
-            connectNulls: false,
-            lineStyle: { width: 3, color: yearMap[curYear] ?? goldCol },
-            itemStyle: { color: yearMap[curYear] ?? goldCol },
-            data: curYearData,
-          },
+          ...overlaySeries,
         ],
       });
 
@@ -695,7 +721,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
       ro.disconnect();
       chart.dispose();
     };
-  }, [effectiveTab, seasonality, disabledSeasonYears, maxDate, theme, seasonView, activeSym, unitMode]);
+  }, [effectiveTab, seasonality, disabledSeasonYears, corridorOverlayYears, maxDate, theme, seasonView, activeSym, unitMode]);
 
   const spreadA = useMemo(
     () => visibleSeries.find((s) => s.id === spreadAId) ?? visibleSeries[0],
@@ -1522,6 +1548,63 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                 )}
               </div>
             </div>
+            {/* Touch-friendly year toggle chips for all Seasonality views */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-[11px] font-semibold text-[var(--ink-secondary)]">
+                Роки у графіку/середній:
+              </span>
+              {seasonAvailableYears.map((yr) => {
+                const active = !disabledSeasonYears.includes(yr);
+                const dotCol = (theme === 'dark' ? YEAR_COLORS_DARK : YEAR_COLORS_LIGHT)[yr] ?? 'var(--accent-gold)';
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    data-testid={`season-year-chip-${yr}`}
+                    aria-pressed={active}
+                    onClick={() => toggleSeasonYear(yr)}
+                    className={`glass-key inline-flex min-h-[30px] items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono-num text-[11px] font-bold transition ${
+                      active ? 'glass-key-atlas-active text-[var(--ink-primary)]' : 'opacity-45'
+                    }`}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: dotCol }}
+                    />
+                    <span>{yr}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {seasonView === 'band' && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Накласти рік на коридор:
+                </span>
+                {seasonAvailableYears.map((yr) => {
+                  const active = corridorOverlayYears.includes(yr);
+                  const dotCol = (theme === 'dark' ? YEAR_COLORS_DARK : YEAR_COLORS_LIGHT)[yr] ?? 'var(--accent-gold)';
+                  return (
+                    <button
+                      key={yr}
+                      type="button"
+                      data-testid={`corridor-overlay-${yr}`}
+                      aria-pressed={active}
+                      onClick={() => toggleCorridorOverlayYear(yr)}
+                      className={`glass-key inline-flex min-h-[30px] items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono-num text-[11px] font-bold transition ${
+                        active ? 'glass-key-active' : 'opacity-65'
+                      }`}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: dotCol }}
+                      />
+                      <span>{yr}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div ref={seasonChartRef} className="mt-3 h-[280px] w-full sm:h-[320px]" />
             {seasonSeries.gap_count > 0 && (
               <p

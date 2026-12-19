@@ -128,8 +128,8 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
   const vatLabel = vatRate === 0 ? 'Без ПДВ' : `+${vatRate}% ПДВ`;
   const basisLabel =
     saleBasis === 'exw'
-      ? `Елеватор EXW (зерно порт −${logisticsUah.toLocaleString('uk-UA')} ₴/т)`
-      : `Порт FOB/CPT (зерно елеватор +${logisticsUah.toLocaleString('uk-UA')} ₴/т)`;
+      ? `Елеватор EXW (UA-порт −${logisticsUah.toLocaleString('uk-UA')} ₴/т; ЄС/CBOT без змін)`
+      : `Порт FOB/CPT (UA-EXW +${logisticsUah.toLocaleString('uk-UA')} ₴/т; ЄС/CBOT без змін)`;
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface-strong)] backdrop-blur-md">
@@ -144,9 +144,9 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
               <div className="flex items-center gap-2">
                 <h1 className="font-editorial truncate text-[15px] font-bold tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
                   <span>АгроАналітика</span>
-                  <span className="hidden sm:inline"> Україна</span>
+                  <span className="hidden xl:inline"> Україна</span>
                 </h1>
-                <span className="hidden rounded-full border border-[var(--border-hairline)] bg-[var(--gold-tint)] px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-[var(--gold-ink)] sm:inline-block">
+                <span className="hidden whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[var(--gold-tint)] px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-[var(--gold-ink)] xl:inline-block">
                   2019–{fxEndDate.split('-').reverse().join('.')}
                 </span>
               </div>

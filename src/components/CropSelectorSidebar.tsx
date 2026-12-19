@@ -350,7 +350,9 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                               {s.basis_badge}
                             </span>
                             <span className="truncate font-mono-num text-[10.5px] text-[var(--ink-secondary)]">
-                              {s.coverage_end.slice(0, 7)}
+                              {s.coverage_start.startsWith('2019-')
+                                ? s.coverage_end.slice(0, 7)
+                                : `з ${s.coverage_start.slice(0, 4)} · ${s.coverage_end.slice(0, 7)}`}
                             </span>
                           </span>
                           <span className="shrink-0 font-mono-num text-xs font-bold text-[var(--ink-primary)]">
