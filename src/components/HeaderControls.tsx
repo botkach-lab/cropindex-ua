@@ -434,7 +434,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
         {filtersOpen && (
           <div
             data-testid="header-filters-row"
-            className="hidden min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] py-1.5 text-xs lg:flex"
+            className="atlas-panel-enter hidden min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] py-1.5 text-xs lg:flex"
           >
           <div className="flex flex-wrap items-center gap-2">
             {/* Market layer */}

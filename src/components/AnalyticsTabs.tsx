@@ -1157,7 +1157,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         </div>
       </div>
 
-      <div className="p-3 sm:p-4">
+      <div key={effectiveTab} className="atlas-panel-enter p-3 sm:p-4">
         {/* 1. ВПЛИВ ПОДІЙ (EVENT STUDY) */}
         {effectiveTab === 'events' && (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">

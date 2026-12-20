@@ -1120,7 +1120,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         aria-label={isFullscreen ? 'Графік на весь екран' : undefined}
         className={
           isFullscreen
-            ? 'fixed inset-0 z-[90] flex h-[100dvh] w-screen flex-col overflow-hidden overscroll-none bg-[var(--bg-surface-solid)] p-2 sm:p-4'
+            ? 'atlas-panel-enter fixed inset-0 z-[90] flex h-[100dvh] w-screen flex-col overflow-hidden overscroll-none bg-[var(--bg-surface-solid)] p-2 sm:p-4'
             : 'glass-card flex flex-col rounded-2xl'
         }
       >
@@ -1393,7 +1393,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
               return (
                 <div
                   key={s.id}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold transition ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold transition duration-150 active:scale-[0.96] ${
                     isFocused
                       ? 'border-[var(--accent-gold)] bg-[var(--gold-tint)] text-[var(--ink-primary)]'
                       : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)]'

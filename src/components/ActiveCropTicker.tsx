@@ -209,7 +209,7 @@ export const ActiveCropTicker: React.FC<ActiveCropTickerProps> = ({
             <div
               key={s.id}
               data-testid={`ticker-chip-${s.id}`}
-              className={`glass-key group relative flex w-[210px] shrink-0 snap-start flex-col justify-between rounded-2xl p-3 sm:w-auto ${
+              className={`glass-key atlas-ticker-card group relative flex w-[210px] shrink-0 snap-start flex-col justify-between rounded-2xl p-3 sm:w-auto ${
                 isFocused ? 'glass-key-atlas-active ring-1 ring-[var(--accent-gold)]' : ''
               } ${isDimmed ? 'opacity-75' : 'opacity-100'}`}
             >
