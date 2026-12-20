@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { CropSeries, FxDailyTuple } from '../types/agro';
 import { parseUserCsvSeriesList } from '../utils/csvImportExport';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 interface CsvImportModalProps {
   isOpen: boolean;
@@ -46,15 +47,17 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   const [csvText, setCsvText] = useState(SAMPLE_CSV);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [importedWithNotice, setImportedWithNotice] = useState<boolean>(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogA11y(isOpen, onClose, dialogRef);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+    if (!isOpen) return;
+    setError(null);
+    setNotice(null);
+    setImportedWithNotice(false);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -116,17 +119,19 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
         unit,
         fxDaily,
       );
+      onImport(seriesList);
+      setError(null);
       if (skippedCount > 0 || duplicateCount > 0) {
         const parts: string[] = [];
         if (skippedCount > 0) parts.push(`пропущено некоректних: ${skippedCount}`);
         if (duplicateCount > 0) parts.push(`об’єднано повторів дат: ${duplicateCount}`);
         setNotice(`Серію додано (${parts.join(', ')}).`);
+        setImportedWithNotice(true);
       } else {
         setNotice(null);
+        setImportedWithNotice(false);
+        onClose();
       }
-      onImport(seriesList);
-      setError(null);
-      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося прочитати дані.');
     }
@@ -134,7 +139,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+      className="atlas-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
       style={{ backgroundColor: 'var(--backdrop-overlay)' }}
       role="dialog"
       aria-modal="true"
@@ -144,7 +149,10 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-card max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-[var(--bg-surface-solid)] p-5 shadow-2xl">
+      <div
+        ref={dialogRef}
+        className="glass-card atlas-modal-in max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-[var(--bg-surface-solid)] p-5 shadow-2xl"
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="font-editorial text-[16px] font-bold text-[var(--ink-primary)]">
@@ -205,7 +213,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               data-testid="csv-title-input"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 py-2 font-semibold text-[var(--ink-primary)] outline-none"
+              className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 py-2 font-semibold text-[var(--ink-primary)]"
             />
           </div>
 
@@ -218,7 +226,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                 id="csv-currency-select"
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as 'UAH' | 'USD' | 'EUR')}
-                className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-2.5 py-2 font-bold text-[var(--ink-primary)] outline-none"
+                className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-2.5 py-2 font-bold text-[var(--ink-primary)]"
               >
                 <option value="UAH">UAH (гривня)</option>
                 <option value="USD">USD (долар)</option>
@@ -233,7 +241,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                 id="csv-unit-select"
                 value={unit}
                 onChange={(e) => setUnit(e.target.value as 'tonne' | 'kg')}
-                className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-2.5 py-2 font-bold text-[var(--ink-primary)] outline-none"
+                className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-2.5 py-2 font-bold text-[var(--ink-primary)]"
               >
                 <option value="tonne">за 1 тонну (т)</option>
                 <option value="kg">за 1 кілограм (кг)</option>
@@ -268,7 +276,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                           prev.map((x) => (x.id === r.id ? { ...x, date: e.target.value } : x)),
                         )
                       }
-                      className="flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1.5 font-mono-num font-bold text-[var(--ink-primary)] outline-none"
+                      className="flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1.5 font-mono-num font-bold text-[var(--ink-primary)]"
                     />
                     <input
                       type="number"
@@ -280,7 +288,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                           prev.map((x) => (x.id === r.id ? { ...x, price: e.target.value } : x)),
                         )
                       }
-                      className="w-28 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1.5 text-right font-mono-num font-bold text-[var(--ink-primary)] outline-none"
+                      className="w-28 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1.5 text-right font-mono-num font-bold text-[var(--ink-primary)]"
                     />
                     <button
                       type="button"
@@ -354,7 +362,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                   data-testid="csv-text-input"
                   value={csvText}
                   onChange={(e) => setCsvText(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-2.5 font-mono-num text-xs text-[var(--ink-primary)] outline-none"
+                  className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-2.5 font-mono-num text-xs text-[var(--ink-primary)]"
                 />
               </div>
             </div>
@@ -376,21 +384,34 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
           )}
 
           <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="glass-key rounded-xl px-4 py-2 font-bold"
-            >
-              Скасувати
-            </button>
-            <button
-              type="submit"
-              data-testid="csv-submit-btn"
-              className="glass-key glass-key-active inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-bold"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Додати на графік</span>
-            </button>
+            {importedWithNotice ? (
+              <button
+                type="button"
+                data-testid="csv-done-btn"
+                onClick={onClose}
+                className="glass-key glass-key-active rounded-xl px-4 py-2 font-bold"
+              >
+                Готово
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="glass-key rounded-xl px-4 py-2 font-bold"
+                >
+                  Скасувати
+                </button>
+                <button
+                  type="submit"
+                  data-testid="csv-submit-btn"
+                  className="glass-key glass-key-active inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-bold"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Додати на графік</span>
+                </button>
+              </>
+            )}
           </div>
         </form>
       </div>

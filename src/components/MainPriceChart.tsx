@@ -27,6 +27,7 @@ import {
 } from '../utils/pricing';
 import { ActiveCropTicker } from './ActiveCropTicker';
 import { CropIcon } from './CropIcon';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 export interface MainPriceChartHandle {
   exportPng: () => void;
@@ -48,7 +49,7 @@ interface MainPriceChartProps {
   activeEventCategories: EventCategory[];
   onToggleEventCategory: (cat: EventCategory) => void;
   selectedEventId: string | null;
-  onSelectEvent: (eventId: string) => void;
+  onSelectEvent: (eventId: string | null) => void;
   startDate: string;
   endDate: string;
   maxDate: string;
@@ -87,6 +88,14 @@ const EVENT_CAT_INFO: { key: EventCategory; label: string; color: string; darkCo
   { key: 'fx_macro', label: 'Валюта та НБУ', color: '#0F5F8C', darkColor: '#68B9E8' },
   { key: 'weather_harvest', label: 'Погода та врожай', color: '#C88A1E', darkColor: '#E2AE4B' },
 ];
+
+function formatLocalIsoDate(ms: number): string {
+  const dt = new Date(ms);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartProps>(
   (
@@ -140,9 +149,11 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
     },
     ref,
   ) => {
+    const sectionRef = useRef<HTMLElement | null>(null);
     const chartContainerRef = useRef<HTMLDivElement | null>(null);
     const chartInstanceRef = useRef<echarts.ECharts | null>(null);
     const zoomRangeRef = useRef<{ start: number; end: number }>({ start: 0, end: 100 });
+    const lastEmittedHoverRef = useRef<string | null>(null);
     const onHoverDateRef = useRef(onHoverDate);
     const onPinDateRef = useRef(onPinDate);
     const onSelectEventRef = useRef(onSelectEvent);
@@ -152,10 +163,14 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
 
     const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
     const [isZoomed, setIsZoomed] = useState(false);
+    const [touchPanMode, setTouchPanMode] = useState<'inspect' | 'pan'>('inspect');
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [isCompact, setIsCompact] = useState<boolean>(
       typeof window !== 'undefined' ? window.innerWidth < 640 : false,
     );
+    const isTouchDevice =
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
 
     const activeDate = hoveredDate ?? pinnedDate;
     const activeCustomUsdRate =
@@ -164,20 +179,15 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
     useEffect(() => {
       zoomRangeRef.current = { start: 0, end: 100 };
       setIsZoomed(false);
+      setTouchPanMode('inspect');
     }, [startDate, endDate]);
 
-    useEffect(() => {
-      if (!isFullscreen) return undefined;
-      const onKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') setIsFullscreen(false);
-      };
-      window.addEventListener('keydown', onKey);
-      return () => window.removeEventListener('keydown', onKey);
-    }, [isFullscreen]);
+    useDialogA11y(isFullscreen, () => setIsFullscreen(false), sectionRef);
 
     const handleResetZoom = () => {
       zoomRangeRef.current = { start: 0, end: 100 };
       setIsZoomed(false);
+      setTouchPanMode('inspect');
       const chart = chartInstanceRef.current;
       if (chart && !chart.isDisposed()) {
         chart.dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
@@ -220,6 +230,13 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
     const hoveredEvent = useMemo(
       () => (hoveredEventId ? visibleEvents.find((e) => e.id === hoveredEventId) ?? null : null),
       [hoveredEventId, visibleEvents],
+    );
+
+    const activeDetailEvent = useMemo(
+      () =>
+        hoveredEvent ??
+        (selectedEventId ? visibleEvents.find((e) => e.id === selectedEventId) ?? null : null),
+      [hoveredEvent, selectedEventId, visibleEvents],
     );
 
     const hasGapsInVisible = useMemo(
@@ -371,10 +388,12 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
       chartInstanceRef.current = instance;
 
       const ro = new ResizeObserver((entries) => {
-        const w = entries[0]?.contentRect.width ?? window.innerWidth;
-        setIsCompact(w < 640);
-        if (!instance.isDisposed()) {
-          instance.resize();
+        const w = entries[0]?.contentRect.width ?? 0;
+        if (w > 0) {
+          setIsCompact(w < 640);
+          if (!instance.isDisposed()) {
+            instance.resize();
+          }
         }
       });
       ro.observe(el);
@@ -562,15 +581,16 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
             farmParams.targetPriceUah !== null &&
             farmParams.targetPriceUah > 0
           ) {
+            const refDate = farmEconomics?.latestDate ?? endDate;
             const latestFx =
-              lookupFxNearest(fxDaily, endDate) ??
+              lookupFxNearest(fxDaily, refDate) ??
               (fxDaily.length > 0
-                ? { date: endDate, usd_uah: fxDaily[fxDaily.length - 1][1], eur_uah: fxDaily[fxDaily.length - 1][2] }
-                : { date: endDate, usd_uah: 45, eur_uah: 49 });
+                ? { date: refDate, usd_uah: fxDaily[fxDaily.length - 1][1], eur_uah: fxDaily[fxDaily.length - 1][2] }
+                : { date: refDate, usd_uah: 45, eur_uah: 49 });
             const effUsd = activeCustomUsdRate && activeCustomUsdRate > 0 ? activeCustomUsdRate : latestFx.usd_uah;
             let targetConverted = farmParams.targetPriceUah;
             if (useRealCpi && currencyMode === 'uah') {
-              const cpiIdx = lookupCpiIndex(endDate, cpiMap, latestCpiIndex);
+              const cpiIdx = lookupCpiIndex(refDate, cpiMap, latestCpiIndex);
               if (cpiIdx > 0) targetConverted *= 100 / cpiIdx;
             }
             if (currencyMode === 'usd') targetConverted = effUsd > 0 ? targetConverted / effUsd : targetConverted;
@@ -626,6 +646,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                 xAxis: ev.date,
                 name: ev.title_uk,
                 eventId: ev.id,
+                eventDate: ev.date,
                 lineStyle: {
                   color: catColor(ev.category),
                   width: isSelected ? 1.8 : 1,
@@ -638,7 +659,10 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                   position: 'insideEndTop',
                   rotate: 0,
                   color: isDark ? '#101814' : '#FAF7F0',
-                  backgroundColor: catColor(ev.category),
+                  backgroundColor:
+                    ev.category === 'weather_harvest' && !isDark
+                      ? '#8C5C08'
+                      : catColor(ev.category),
                   padding: [2, 5],
                   borderRadius: 4,
                   fontSize: 10,
@@ -744,7 +768,9 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         grid: isCompact
           ? isFullscreen
             ? { left: 52, right: 12, top: 24, bottom: 64 }
-            : { left: 48, right: 12, top: 24, bottom: 26 }
+            : isZoomed
+              ? { left: 48, right: 12, top: 24, bottom: 58 }
+              : { left: 48, right: 12, top: 24, bottom: 26 }
           : { left: 66, right: 20, top: 32, bottom: 68 },
         tooltip: {
           trigger: 'axis',
@@ -784,11 +810,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
             const toIso = (val: string | number | undefined): string => {
               if (typeof val === 'string') return val.slice(0, 10);
               if (typeof val === 'number' && Number.isFinite(val)) {
-                const dtObj = new Date(val);
-                const y = dtObj.getUTCFullYear();
-                const m = String(dtObj.getUTCMonth() + 1).padStart(2, '0');
-                const d = String(dtObj.getUTCDate()).padStart(2, '0');
-                return `${y}-${m}-${d}`;
+                return formatLocalIsoDate(val);
               }
               return '';
             };
@@ -887,7 +909,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
           splitLine: { lineStyle: { color: splitLineCol } },
         },
         dataZoom:
-          isCompact && !isFullscreen
+          isCompact && !isFullscreen && !isZoomed
             ? [
                 {
                   type: 'inside',
@@ -897,7 +919,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                   start: zoomRangeRef.current.start,
                   end: zoomRangeRef.current.end,
                   zoomOnMouseWheel: true,
-                  moveOnMouseMove: true,
+                  moveOnMouseMove: isTouchDevice ? touchPanMode === 'pan' : true,
                   moveOnMouseWheel: false,
                 },
               ]
@@ -910,7 +932,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                   start: zoomRangeRef.current.start,
                   end: zoomRangeRef.current.end,
                   zoomOnMouseWheel: true,
-                  moveOnMouseMove: true,
+                  moveOnMouseMove: isTouchDevice ? touchPanMode === 'pan' : true,
                   moveOnMouseWheel: false,
                 },
                 {
@@ -952,9 +974,10 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         if (rawVal === undefined) return;
         const iso =
           typeof rawVal === 'number'
-            ? new Date(rawVal).toISOString().slice(0, 10)
+            ? formatLocalIsoDate(rawVal)
             : String(rawVal).slice(0, 10);
-        if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && lastEmittedHoverRef.current !== iso) {
+          lastEmittedHoverRef.current = iso;
           onHoverDateRef.current(iso);
         }
       };
@@ -962,6 +985,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
       let markLineHandledAt = 0;
       let dragStart: { x: number; y: number } | null = null;
       let dragMoved = false;
+      let dragResetTimer: ReturnType<typeof setTimeout> | null = null;
 
       const onZrMouseDown = (ev: unknown) => {
         const z = ev as { offsetX?: number; offsetY?: number };
@@ -987,14 +1011,17 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
 
       const onZrMouseUp = () => {
         dragStart = null;
-        setTimeout(() => {
+        if (dragResetTimer !== null) clearTimeout(dragResetTimer);
+        dragResetTimer = setTimeout(() => {
           dragMoved = false;
+          dragResetTimer = null;
         }, 40);
       };
 
       const onZrDblClick = () => {
         zoomRangeRef.current = { start: 0, end: 100 };
         setIsZoomed(false);
+        setTouchPanMode('inspect');
         if (!chart.isDisposed()) {
           chart.dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
         }
@@ -1004,12 +1031,15 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         if (dragMoved) return;
         const p = params as {
           componentType?: string;
-          data?: { eventId?: string } | [string, unknown];
+          data?: { eventId?: string; eventDate?: string } | [string, unknown];
           value?: [string, unknown];
         };
         if (p?.componentType === 'markLine' && p.data && !Array.isArray(p.data) && p.data.eventId) {
           markLineHandledAt = Date.now();
           onSelectEventRef.current(p.data.eventId);
+          if (p.data.eventDate) {
+            onPinDateRef.current(p.data.eventDate);
+          }
           return;
         }
         const clickedDate = Array.isArray(p?.value)
@@ -1031,7 +1061,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         if (!chart.isDisposed() && chart.containPixel('grid', pointInPixel)) {
           const coord = chart.convertFromPixel({ seriesIndex: 0 }, pointInPixel);
           if (Array.isArray(coord) && typeof coord[0] === 'number') {
-            const iso = new Date(coord[0]).toISOString().slice(0, 10);
+            const iso = formatLocalIsoDate(coord[0]);
             if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
               onPinDateRef.current(iso);
             }
@@ -1039,7 +1069,10 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         }
       };
 
-      const onMouseOut = () => onHoverDateRef.current(null);
+      const onMouseOut = () => {
+        lastEmittedHoverRef.current = null;
+        onHoverDateRef.current(null);
+      };
 
       chart.on('datazoom', onDataZoom);
       chart.on('updateAxisPointer', onPointer);
@@ -1053,6 +1086,10 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
       zr?.on('click', onZrClick);
 
       return () => {
+        if (dragResetTimer !== null) {
+          clearTimeout(dragResetTimer);
+          dragResetTimer = null;
+        }
         if (!chart.isDisposed()) {
           chart.off('datazoom', onDataZoom);
           chart.off('updateAxisPointer', onPointer);
@@ -1095,17 +1132,21 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
       pinnedDate,
       isCompact,
       isFullscreen,
+      isZoomed,
+      isTouchDevice,
+      touchPanMode,
       theme,
     ]);
 
     return (
       <section
+        ref={sectionRef}
         role={isFullscreen ? 'dialog' : undefined}
         aria-modal={isFullscreen ? true : undefined}
         aria-label={isFullscreen ? 'Графік на весь екран' : undefined}
         className={
           isFullscreen
-            ? 'fixed inset-0 z-[90] flex flex-col overscroll-contain bg-[var(--bg-surface-solid)] p-2 sm:p-4'
+            ? 'atlas-panel-enter fixed inset-0 z-[90] flex h-[100dvh] w-screen flex-col overflow-hidden overscroll-none bg-[var(--bg-surface-solid)] p-2 sm:p-4'
             : 'glass-card flex flex-col rounded-2xl'
         }
       >
@@ -1153,6 +1194,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                 <button
                   key={m}
                   type="button"
+                  aria-pressed={chartViewMode === m}
                   data-testid={`chart-mode-${m}`}
                   onClick={() => onChartViewModeChange(m)}
                   className={`rounded-lg px-2.5 py-1 font-bold ${
@@ -1169,6 +1211,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
             {chartViewMode === 'prices' && scaleMode === 'absolute' && (
               <button
                 type="button"
+                aria-pressed={farmParams.showBreakevenLine}
                 data-testid="breakeven-line-toggle"
                 onClick={onToggleBreakevenLine}
                 className={`glass-key rounded-xl px-2.5 py-1 text-xs font-bold ${
@@ -1225,7 +1268,14 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
               <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--gold-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--gold-ink)]">
                 {portSpreadResult.portLabel} − {portSpreadResult.elevatorLabel}
                 {portSpreadResult.avgSpread !== null
-                  ? ` · середнє: ${Math.round(portSpreadResult.avgSpread).toLocaleString('uk-UA')} ${getCurrencySymbol(currencyMode)}`
+                  ? ` · середнє: ${
+                      unitMode === 'kg'
+                        ? portSpreadResult.avgSpread.toFixed(2)
+                        : Math.round(portSpreadResult.avgSpread).toLocaleString('uk-UA')
+                    } ${getCurrencySymbol(currencyMode)}`
+                  : ''}
+                {!portSpreadResult.isEmpiricalPair && portSpreadResult.avgSpread === 0
+                  ? ' (оберіть UA-культуру)'
                   : ''}
               </span>
             )}
@@ -1248,18 +1298,33 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {isZoomed && (
-              <button
-                type="button"
-                data-testid="reset-zoom-btn"
-                onClick={handleResetZoom}
-                className="glass-key glass-key-atlas-active inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold text-[var(--gold-ink)]"
-                title="Скинути масштаб (або двічі клацніть по графіку)"
-              >
-                <ZoomOut className="h-3.5 w-3.5" />
-                <span>Скинути зум</span>
-              </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {isZoomed && chartViewMode !== 'grid' && selectedSeries.length > 0 && (
+              <>
+                {isTouchDevice && (
+                  <button
+                    type="button"
+                    data-testid="touch-pan-toggle"
+                    onClick={() => setTouchPanMode((m) => (m === 'inspect' ? 'pan' : 'inspect'))}
+                    className={`glass-key inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold ${
+                      touchPanMode === 'pan' ? 'glass-key-atlas-active text-[var(--gold-ink)]' : ''
+                    }`}
+                    title="Перемикає дію пальця на збільшеному графіку: перегляд дат і цін або переміщення графіка"
+                  >
+                    {touchPanMode === 'inspect' ? 'Пальцем: ціни' : 'Пальцем: рухати'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="reset-zoom-btn"
+                  onClick={handleResetZoom}
+                  className="glass-key glass-key-atlas-active inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold text-[var(--gold-ink)]"
+                  title="Скинути масштаб (або двічі клацніть по графіку)"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                  <span>Скинути зум</span>
+                </button>
+              </>
             )}
 
             <button
@@ -1285,6 +1350,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
 
             <button
               type="button"
+              aria-pressed={showEvents}
               data-testid="toggle-events-btn"
               onClick={onToggleEvents}
               className={`glass-key inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold ${
@@ -1352,11 +1418,56 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
           </div>
         </div>
 
+        {/* Always-visible Selected Crops Legend inside chart card */}
+        {selectedSeries.length > 0 && chartViewMode !== 'grid' && (
+          <div
+            data-testid="chart-crop-legend"
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-[var(--border-hairline)] bg-[var(--bg-recess)]/50 px-3 py-1.5 sm:flex-wrap sm:px-4"
+          >
+            {selectedSeries.map((s) => {
+              const dotCol = colorMap[s.id] ?? s.color;
+              const isFocused = focusedSeriesId === s.id;
+              const isDimmed = focusedSeriesId !== null && !isFocused;
+              return (
+                <div
+                  key={s.id}
+                  className={`atlas-chip-in inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold transition duration-150 active:scale-[0.96] ${
+                    isFocused
+                      ? 'border-[var(--accent-gold)] bg-[var(--gold-tint)] text-[var(--ink-primary)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)]'
+                  } ${isDimmed ? 'opacity-50' : 'opacity-100'}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onToggleFocus(s.id)}
+                    title={isFocused ? 'Показати всі лінії' : `Сфокусувати ${s.name_uk}`}
+                    className="btn-compact inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: dotCol }}
+                    />
+                    <span>{s.short_uk}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Прибрати ${s.short_uk}`}
+                    onClick={() => onRemoveSeries(s.id)}
+                    className="btn-compact ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--neg-tint)] hover:text-[var(--neg-ink)]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Pinned Date HUD cleanly above chart canvas */}
         {pinnedDate && (
           <div
             data-testid="pinned-date-hud"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--gold-tint)] px-3 py-1.5 text-xs sm:px-4"
+            className="atlas-hud-in flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--gold-tint)] px-3 py-1.5 text-xs sm:px-4"
           >
             <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
               <Pin className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
@@ -1385,7 +1496,11 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                 type="button"
                 data-testid="unpin-date-btn"
                 aria-label="Зняти фіксацію дати"
-                onClick={() => onPinDate(null)}
+                onClick={() => {
+                  onPinDate(null);
+                  onSelectEvent(null);
+                  setHoveredEventId(null);
+                }}
                 className="glass-key inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold text-[var(--neg-ink)]"
               >
                 Зняти фіксацію
@@ -1421,8 +1536,8 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
               selectedSeries.length === 0 || chartViewMode === 'grid'
                 ? 'hidden'
                 : `${
-                    isFullscreen ? 'min-h-0 flex-1 w-full' : 'landscape-chart-box h-[280px] w-full sm:h-[420px]'
-                  } ${isZoomed ? 'cursor-grab active:cursor-grabbing' : ''}`
+                    isFullscreen ? 'min-h-[260px] flex-1 w-full' : 'landscape-chart-box h-[280px] w-full sm:h-[420px]'
+                  } ${isZoomed ? (isTouchDevice && touchPanMode === 'inspect' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing') : ''}`
             }
           />
 
@@ -1430,7 +1545,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
           {chartViewMode === 'grid' && selectedSeries.length > 0 && (
             <div
               data-testid="small-multiples-grid"
-              className={`grid grid-cols-1 gap-2.5 p-1 sm:grid-cols-2 xl:grid-cols-3 ${
+              className={`atlas-panel-enter grid grid-cols-1 gap-2.5 p-1 sm:grid-cols-2 xl:grid-cols-3 ${
                 isFullscreen ? 'min-h-0 flex-1 overflow-y-auto' : ''
               }`}
             >
@@ -1625,14 +1740,21 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
           )}
         </div>
 
-        {/* Non-blocking wrapped event pills cleanly below plot + permanent fixed-height detail slot (0px jump) */}
+        {/* Non-blocking event pills cleanly below plot */}
         {showEvents && visibleEvents.length > 0 && (
-          <div className="hidden space-y-1.5 border-t border-[var(--border-hairline)] px-3 py-2 lg:block">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="space-y-1.5 border-t border-[var(--border-hairline)] px-3 py-2">
+            <div
+              className={
+                isFullscreen
+                  ? 'no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1'
+                  : 'no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 lg:max-h-[116px] lg:flex-wrap lg:overflow-y-auto lg:pb-0'
+              }
+            >
               {visibleEvents.map((ev) => {
                 const info = EVENT_CAT_INFO.find((c) => c.key === ev.category);
                 const color = theme === 'dark' ? info?.darkColor : info?.color;
                 const isSel = ev.id === selectedEventId;
+                const isPinnedEv = isSel && pinnedDate === ev.date;
                 const shortText =
                   ev.short_title_uk ??
                   (ev.title_uk.length > 28
@@ -1653,10 +1775,16 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                       setHoveredEventId((prev) => (prev === ev.id ? null : prev))
                     }
                     onClick={() => {
-                      onSelectEvent(ev.id);
-                      onPinDate(ev.date);
+                      if (isPinnedEv) {
+                        onSelectEvent(null);
+                        onPinDate(null);
+                        setHoveredEventId(null);
+                      } else {
+                        onSelectEvent(ev.id);
+                        onPinDate(ev.date);
+                      }
                     }}
-                    className={`glass-key flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold ${
+                    className={`glass-key flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold ${
                       isSel ? 'glass-key-active' : ''
                     }`}
                   >
@@ -1666,30 +1794,49 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                     />
                     <span className="font-mono-num opacity-80">{ev.date.slice(0, 7)}</span>
                     <span>{shortText}</span>
+                    {isSel && <X className="ml-0.5 h-3 w-3 shrink-0 opacity-80" />}
                   </button>
                 );
               })}
             </div>
-            <div
-              data-testid="event-pill-hover-detail"
-              className="flex h-[48px] shrink-0 items-center overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 text-xs text-[var(--ink-primary)]"
-            >
-              {hoveredEvent ? (
-                <p className="line-clamp-2 leading-snug">
-                  <strong className="font-mono-num text-[var(--gold-ink)]">
-                    {hoveredEvent.date}:
-                  </strong>{' '}
-                  <strong>{hoveredEvent.title_uk}</strong> —{' '}
-                  <span className="text-[var(--ink-secondary)]">
-                    {hoveredEvent.impact_uk}
+            {(!isFullscreen || activeDetailEvent !== null) && (
+              <div
+                data-testid="event-pill-hover-detail"
+                className="flex min-h-[48px] shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 py-1.5 text-xs text-[var(--ink-primary)]"
+              >
+                {activeDetailEvent ? (
+                  <p key={activeDetailEvent.id} className="atlas-text-swap line-clamp-2 leading-snug">
+                    <strong className="font-mono-num text-[var(--gold-ink)]">
+                      {activeDetailEvent.date}:
+                    </strong>{' '}
+                    <strong>{activeDetailEvent.title_uk}</strong> —{' '}
+                    <span className="text-[var(--ink-secondary)]">
+                      {activeDetailEvent.impact_uk}
+                    </span>
+                  </p>
+                ) : (
+                  <span key="empty" className="atlas-text-swap text-[var(--ink-secondary)]">
+                    Торкніться або наведіть на подію вище, щоб прочитати деталі й закріпити дату на графіку.
                   </span>
-                </p>
-              ) : (
-                <span className="text-[var(--ink-secondary)]">
-                  Наведіть курсор на подію вище, щоб прочитати деталі, або натисніть — щоб закріпити дату на графіку.
-                </span>
-              )}
-            </div>
+                )}
+                {pinnedDate !== null && (
+                  <button
+                    type="button"
+                    data-testid="event-detail-unpin-btn"
+                    aria-label="Зняти фіксацію дати"
+                    onClick={() => {
+                      onPinDate(null);
+                      onSelectEvent(null);
+                      setHoveredEventId(null);
+                    }}
+                    className="glass-key btn-compact inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-[var(--neg-ink)]"
+                  >
+                    <span className="hidden sm:inline">Зняти фіксацію</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 

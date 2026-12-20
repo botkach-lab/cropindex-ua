@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, HelpCircle, PanelLeftClose, RotateCcw, Search, Upload } from 'lucide-react';
+import { Check, ChevronDown, HelpCircle, PanelLeftClose, RotateCcw, Search, Upload } from 'lucide-react';
 import type {
   CropCategory,
   CropSeries,
@@ -125,7 +125,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
   };
 
   return (
-    <aside className="glass-card flex flex-col rounded-2xl">
+    <aside className="glass-card atlas-rail-in flex flex-col rounded-2xl lg:max-h-[calc(100dvh-var(--header-h,148px)-24px)]">
       <div className="border-b border-[var(--border-hairline)] p-3">
         <div className="flex items-center justify-between gap-2">
           <h2
@@ -152,7 +152,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                 onClick={onCollapseDesktop}
                 aria-label="Сховати панель культур"
                 title="Сховати панель культур (більше місця для графіків)"
-                className="glass-key hidden h-7 w-7 items-center justify-center rounded-xl lg:inline-flex"
+                className="glass-key btn-compact hidden h-7 w-7 items-center justify-center rounded-xl lg:inline-flex"
               >
                 <PanelLeftClose className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
               </button>
@@ -191,7 +191,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Пошук культури або базису..."
-            className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] py-2 pl-8 pr-3 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent-gold)] focus:bg-[var(--bg-surface-solid)] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] py-2 pl-8 pr-3 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent-gold)] focus:bg-[var(--bg-surface-solid)]"
           />
         </div>
 
@@ -220,9 +220,12 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
         </div>
 
         <details className="mt-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--gold-tint)] px-2.5 py-2 text-xs text-[var(--ink-primary)]">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 font-bold text-[var(--gold-ink)]">
-            <HelpCircle className="h-3.5 w-3.5 shrink-0" />
-            <span>Що означають назви ринків (EXW / FOB / CBOT)?</span>
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-1.5 font-bold text-[var(--gold-ink)]">
+            <span className="flex items-center gap-1.5">
+              <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>Що означають назви ринків (EXW / FOB / CBOT)?</span>
+            </span>
+            <ChevronDown className="details-chevron h-3.5 w-3.5 shrink-0 opacity-75" />
           </summary>
           <ul className="mt-1.5 space-y-1 text-[11px] leading-snug text-[var(--ink-secondary)]">
             <li>
@@ -244,7 +247,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
         </details>
       </div>
 
-      <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5 lg:max-h-[600px] lg:p-2">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2.5 lg:p-2">
         {customSeries.length > 0 && (
           <div>
             <div className="px-2 py-1 text-xs font-bold text-[var(--gold-ink)]">
@@ -302,7 +305,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                       onMouseLeave={() =>
                         setHoveredSeriesId((prev) => (prev === s.id ? null : prev))
                       }
-                      className={`glass-key flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 focus-within:ring-2 focus-within:ring-[var(--accent-gold)] ${
+                      className={`glass-key flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--accent-gold)] ${
                         checked ? 'glass-key-atlas-active' : ''
                       }`}
                     >
@@ -319,11 +322,11 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                       <span
                         className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
                           checked
-                            ? 'border-[var(--accent-gold)] bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                            ? 'border-[var(--accent-gold)] bg-[var(--accent-primary)] text-[var(--accent-solid-contrast)]'
                             : 'border-[var(--border-control)] bg-[var(--bg-surface-solid)]'
                         }`}
                       >
-                        {checked && <Check className="h-3 w-3" strokeWidth={2.7} />}
+                        {checked && <Check className="atlas-check-in h-3 w-3" strokeWidth={2.7} />}
                       </span>
                       <span className="glass-icon-well h-7 w-7 shrink-0 rounded-lg">
                         <CropIcon seriesId={s.id} cropGroupUk={s.crop_group_uk} size={17} />
@@ -350,7 +353,9 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                               {s.basis_badge}
                             </span>
                             <span className="truncate font-mono-num text-[10.5px] text-[var(--ink-secondary)]">
-                              {s.coverage_end.slice(0, 7)}
+                              {s.coverage_start.startsWith('2019-')
+                                ? s.coverage_end.slice(0, 7)
+                                : `з ${s.coverage_start.slice(0, 4)} · ${s.coverage_end.slice(0, 7)}`}
                             </span>
                           </span>
                           <span className="shrink-0 font-mono-num text-xs font-bold text-[var(--ink-primary)]">
@@ -373,7 +378,7 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
         className="flex h-[84px] shrink-0 flex-col justify-center overflow-hidden border-t border-[var(--border-hairline)] bg-[var(--gold-tint)] px-3 py-2 text-xs"
       >
         {hoveredSeries ? (
-          <>
+          <div key={hoveredSeries.id} className="atlas-text-swap">
             <div className="truncate font-bold leading-snug text-[var(--ink-primary)]">
               {hoveredSeries.name_uk}
             </div>
@@ -386,9 +391,9 @@ export const CropSelectorSidebar: React.FC<CropSelectorSidebarProps> = ({
                 {hoveredSeries.coverage_start.slice(0, 7)}–{hoveredSeries.coverage_end.slice(0, 7)}
               </span>
             </div>
-          </>
+          </div>
         ) : (
-          <div className="text-[11px] leading-snug text-[var(--ink-secondary)]">
+          <div key="empty" className="atlas-text-swap text-[11px] leading-snug text-[var(--ink-secondary)]">
             Наведіть курсор на будь-яку культуру вище, щоб побачити повну назву, умови поставки й джерело.
           </div>
         )}

@@ -144,6 +144,46 @@ const YEAR_COLORS_DARK: Record<string, string> = {
   '2026': '#F3EFE6',
 };
 
+function formatLocalIsoDate(ms: number): string {
+  const dt = new Date(ms);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  return [
+    parseInt(h.slice(0, 2), 16),
+    parseInt(h.slice(2, 4), 16),
+    parseInt(h.slice(4, 6), 16),
+  ];
+}
+
+function srgbLuminance(r: number, g: number, b: number): number {
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function heatmapLabelColor(t: number, ramp: [string, string, string]): string {
+  const clamped = Math.max(0, Math.min(1, t));
+  const [cA, cB, localT] =
+    clamped <= 0.5
+      ? [hexToRgb(ramp[0]), hexToRgb(ramp[1]), clamped * 2]
+      : [hexToRgb(ramp[1]), hexToRgb(ramp[2]), (clamped - 0.5) * 2];
+  const r = Math.round(cA[0] + (cB[0] - cA[0]) * localT);
+  const g = Math.round(cA[1] + (cB[1] - cA[1]) * localT);
+  const b = Math.round(cA[2] + (cB[2] - cA[2]) * localT);
+  const lum = srgbLuminance(r, g, b);
+  const contrastDark = (lum + 0.05) / (0.0085 + 0.05);
+  const contrastLight = (0.931 + 0.05) / (lum + 0.05);
+  return contrastDark >= contrastLight ? '#101814' : '#FAF7F0';
+}
+
 export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
   dataset,
   allEvents,
@@ -191,6 +231,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
   );
   const [seasonView, setSeasonView] = useState<'lines' | 'band' | 'heatmap'>('lines');
   const [disabledSeasonYears, setDisabledSeasonYears] = useState<string[]>([]);
+  const [corridorOverlayYears, setCorridorOverlayYears] = useState<string[]>([maxDate.slice(0, 4)]);
   const [spreadAId, setSpreadAId] = useState<string>('rapeseed_pl');
   const [spreadBId, setSpreadBId] = useState<string>('wheat_ua_exw');
 
@@ -254,10 +295,18 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
     if (!calcPrefill) return;
     setCalcSubMode('hold');
     setCalcSeriesId(calcPrefill.seriesId);
-    setCalcBuyDate(calcPrefill.buyDate);
     const s = allSeries.find((x) => x.id === calcPrefill.seriesId);
-    if (s && s.coverage_end >= calcPrefill.buyDate) {
-      setCalcSellDate(s.coverage_end);
+    if (s) {
+      const clampedBuy =
+        calcPrefill.buyDate < s.coverage_start
+          ? s.coverage_start
+          : calcPrefill.buyDate > s.coverage_end
+            ? s.coverage_start
+            : calcPrefill.buyDate;
+      setCalcBuyDate(clampedBuy);
+      setCalcSellDate(s.coverage_end >= clampedBuy ? s.coverage_end : clampedBuy);
+    } else {
+      setCalcBuyDate(calcPrefill.buyDate);
     }
   }, [calcPrefill, allSeries]);
 
@@ -329,6 +378,49 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
     return Array.from(yrs).sort();
   }, [seasonSeries]);
 
+  const seasonMonthCountByYear = useMemo(() => {
+    const counts: Record<string, Set<string>> = {};
+    if (!seasonSeries) return {} as Record<string, number>;
+    for (const pt of seasonSeries.points) {
+      if (pt[1] === null) continue;
+      const y = pt[0].slice(0, 4);
+      const m = pt[0].slice(5, 7);
+      counts[y] ??= new Set();
+      counts[y].add(m);
+    }
+    const res: Record<string, number> = {};
+    for (const [y, set] of Object.entries(counts)) {
+      res[y] = set.size;
+    }
+    return res;
+  }, [seasonSeries]);
+
+  useEffect(() => {
+    if (seasonAvailableYears.length === 0) return;
+    setCorridorOverlayYears((prev) => {
+      const kept = prev.filter((y) => seasonAvailableYears.includes(y));
+      if (kept.length === prev.length) return prev;
+      return kept;
+    });
+  }, [seasonAvailableYears]);
+
+  const toggleSeasonYear = (yr: string) => {
+    setDisabledSeasonYears((prev) => {
+      if (prev.includes(yr)) {
+        return prev.filter((y) => y !== yr);
+      }
+      const activeCount = seasonAvailableYears.filter((y) => !prev.includes(y)).length;
+      if (activeCount <= 1) return prev;
+      return [...prev, yr];
+    });
+  };
+
+  const toggleCorridorOverlayYear = (yr: string) => {
+    setCorridorOverlayYears((prev) =>
+      prev.includes(yr) ? prev.filter((y) => y !== yr) : [...prev, yr].sort(),
+    );
+  };
+
   const activeSeasonYears = useMemo(() => {
     if (disabledSeasonYears.length === 0) return undefined;
     return seasonAvailableYears.filter((y) => !disabledSeasonYears.includes(y));
@@ -360,6 +452,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
       activeSeasonYears,
       paymentForm,
       farmParams.f2DiscountPct,
+      true,
     );
   }, [
     seasonSeries,
@@ -401,8 +494,10 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         ? `Середня (${seasonality.completeYearsUsed.join(', ')})`
         : 'Середня (немає обраних років)';
 
-    const yearLegendLabel = (yr: string) =>
-      yr === maxDate.slice(0, 4) ? `${yr} (неповний)` : yr;
+    const yearLegendLabel = (yr: string) => {
+      const filledMonths = (seasonality.byYear[yr] ?? []).filter((v) => v !== null).length;
+      return filledMonths < 12 ? `${yr} (неповний)` : yr;
+    };
 
     if (seasonView === 'heatmap') {
       const hmYears = seasonality.years.filter((y) => !disabledSeasonYears.includes(y));
@@ -431,6 +526,17 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         (typeof window !== 'undefined' && window.innerWidth < 640) || el.clientWidth < 520;
       const fmtCell = (v: number) =>
         unitMode === 'kg' ? v.toFixed(2) : Math.round(v).toLocaleString('uk-UA');
+
+      const ramp: [string, string, string] = isDark
+        ? ['#8D3722', '#C88A1E', '#44B883']
+        : ['#D46A4A', '#ECC163', '#20744D'];
+      const rangeHm = maxV > minV ? maxV - minV : 1;
+      const hmStyledData = hmData.map(([mIdx, yIdx, val]) => ({
+        value: [mIdx, yIdx, val] as [number, number, number],
+        label: {
+          color: heatmapLabelColor((val - minV) / rangeHm, ramp),
+        },
+      }));
 
       chart.setOption({
         tooltip: {
@@ -473,9 +579,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
           bottom: 4,
           itemHeight: 140,
           inRange: {
-            color: isDark
-              ? ['#8D3722', '#C88A1E', '#44B883']
-              : ['#D46A4A', '#ECC163', '#20744D'],
+            color: ramp,
           },
           text: ['Вище', 'Нижче'],
           textStyle: { color: inkSec, fontSize: 11 },
@@ -484,12 +588,11 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
           {
             name: 'Сезонна теплова карта',
             type: 'heatmap',
-            data: hmData,
+            data: hmStyledData,
             label: {
               show: !isNarrowHeatmap,
               fontSize: 10,
               fontFamily: 'IBM Plex Mono, monospace',
-              color: isDark ? '#FAF7F0' : '#101814',
               formatter: (p: unknown) => {
                 const v = (p as { value?: [number, number, number] }).value?.[2];
                 return v === undefined ? '' : fmtCell(v);
@@ -512,7 +615,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
 
     if (seasonView === 'band') {
       const corridorYears = seasonality.completeYearsUsed;
-      const curYear = maxDate.slice(0, 4);
+      const overlayYears = corridorOverlayYears.filter((y) => seasonality.years.includes(y));
       const minLine: (number | null)[] = [];
       const maxLine: (number | null)[] = [];
       const bandDiff: (number | null)[] = [];
@@ -534,10 +637,15 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         }
       }
 
-      const showCurYear = !disabledSeasonYears.includes(curYear);
-      const curYearData = showCurYear
-        ? (seasonality.byYear[curYear] ?? Array(12).fill(null))
-        : Array(12).fill(null);
+      const overlaySeries = overlayYears.map((yr) => ({
+        name: yearLegendLabel(yr),
+        type: 'line' as const,
+        smooth: 0.2,
+        connectNulls: false,
+        lineStyle: { width: 2.8, color: yearMap[yr] ?? goldCol },
+        itemStyle: { color: yearMap[yr] ?? goldCol },
+        data: seasonality.byYear[yr] ?? Array(12).fill(null),
+      }));
       const fmtNum = (v: number | null) =>
         v === null ? '—' : `${unitMode === 'kg' ? v.toFixed(2) : Math.round(v).toLocaleString('uk-UA')} ${activeSym}`;
 
@@ -551,15 +659,23 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
           formatter: (params: unknown) => {
             const first = Array.isArray(params) ? (params[0] as { dataIndex?: number }) : undefined;
             const mIdx = first?.dataIndex ?? 0;
+            const overlayRows = overlayYears
+              .map(
+                (yr) =>
+                  `<div>${yearLegendLabel(yr)}: <strong style="font-family:'IBM Plex Mono',monospace;color:${yearMap[yr] ?? goldCol}">${fmtNum(seasonality.byYear[yr]?.[mIdx] ?? null)}</strong></div>`,
+              )
+              .join('');
             return `<div style="font-weight:700;margin-bottom:4px">${MONTHS_UK[mIdx]} (${corridorYears.join(', ') || 'без коридору'})</div>
               <div>Максимум: <strong style="font-family:'IBM Plex Mono',monospace">${fmtNum(maxLine[mIdx])}</strong></div>
               <div>Середня: <strong style="font-family:'IBM Plex Mono',monospace;color:${avgCol}">${fmtNum(seasonality.average[mIdx])}</strong></div>
               <div>Мінімум: <strong style="font-family:'IBM Plex Mono',monospace">${fmtNum(minLine[mIdx])}</strong></div>
-              <div>${yearLegendLabel(curYear)}: <strong style="font-family:'IBM Plex Mono',monospace;color:${yearMap[curYear] ?? goldCol}">${fmtNum(curYearData[mIdx])}</strong></div>`;
+              ${overlayRows}`;
           },
         },
         legend: {
           top: 0,
+          type: 'scroll',
+          data: ['Коридор Мін–Макс', avgSeriesName, ...overlaySeries.map((s) => s.name)],
           textStyle: { fontSize: 11, color: inkSec },
         },
         grid: { left: 54, right: 16, top: 36, bottom: 28 },
@@ -576,6 +692,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
             type: 'line',
             stack: 'corridor',
             symbol: 'none',
+            silent: true,
             lineStyle: { opacity: 0 },
             areaStyle: { opacity: 0 },
             data: minLine,
@@ -600,15 +717,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
             itemStyle: { color: avgCol },
             data: seasonality.average,
           },
-          {
-            name: yearLegendLabel(curYear),
-            type: 'line',
-            smooth: 0.2,
-            connectNulls: false,
-            lineStyle: { width: 3, color: yearMap[curYear] ?? goldCol },
-            itemStyle: { color: yearMap[curYear] ?? goldCol },
-            data: curYearData,
-          },
+          ...overlaySeries,
         ],
       });
 
@@ -683,6 +792,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
           nextDisabled.push(yr);
         }
       }
+      if (nextDisabled.length >= seasonality.years.length) return;
       setDisabledSeasonYears(nextDisabled);
     };
 
@@ -695,7 +805,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
       ro.disconnect();
       chart.dispose();
     };
-  }, [effectiveTab, seasonality, disabledSeasonYears, maxDate, theme, seasonView, activeSym, unitMode]);
+  }, [effectiveTab, seasonality, disabledSeasonYears, corridorOverlayYears, maxDate, theme, seasonView, activeSym, unitMode]);
 
   const spreadA = useMemo(
     () => visibleSeries.find((s) => s.id === spreadAId) ?? visibleSeries[0],
@@ -784,7 +894,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
           const dVal = Array.isArray(first.data)
             ? String(first.data[0]).slice(0, 10)
             : typeof first.axisValue === 'number'
-              ? new Date(first.axisValue).toISOString().slice(0, 10)
+              ? formatLocalIsoDate(first.axisValue)
               : String(first.axisValue ?? '').slice(0, 10);
           const pt = spreadResult.points.find((p) => p.date === dVal);
           let html = `<div style="font-weight:700;margin-bottom:4px;font-family:'IBM Plex Mono',monospace">${dVal}</div>`;
@@ -799,7 +909,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         },
       },
       legend: { top: 0, type: 'scroll', textStyle: { fontSize: 11, color: inkSec } },
-      grid: { left: 52, right: 54, top: 38, bottom: 32 },
+      grid: { left: 52, right: 54, top: el.clientWidth < 500 ? 64 : 42, bottom: 32 },
       xAxis: { type: 'time', axisLabel: { color: inkSec, fontSize: 11 } },
       yAxis: [
         {
@@ -877,12 +987,20 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
     if (!s) return;
     const nonNull = s.points.filter((p) => p[1] !== null);
     if (nonNull.length < 2) return;
-    if (calcBuyDate < s.coverage_start || calcBuyDate > s.coverage_end) {
-      setCalcBuyDate(nonNull[Math.min(nonNull.length - 2, Math.floor(nonNull.length * 0.35))][0]);
+    let nextBuy = calcBuyDate;
+    let nextSell = calcSellDate;
+    if (nextBuy < s.coverage_start || nextBuy > s.coverage_end) {
+      nextBuy = nonNull[Math.min(nonNull.length - 2, Math.floor(nonNull.length * 0.35))][0];
     }
-    if (calcSellDate > s.coverage_end || calcSellDate < s.coverage_start) {
-      setCalcSellDate(nonNull[nonNull.length - 1][0]);
+    if (nextSell > s.coverage_end || nextSell < s.coverage_start) {
+      nextSell = nonNull[nonNull.length - 1][0];
     }
+    if (nextBuy > nextSell) {
+      nextBuy = nonNull[Math.min(nonNull.length - 2, Math.floor(nonNull.length * 0.35))][0];
+      nextSell = nonNull[nonNull.length - 1][0];
+    }
+    setCalcBuyDate(nextBuy);
+    setCalcSellDate(nextSell);
   };
 
   // Render Farm Margin Waterfall Chart (1 tonne breakdown, handles negative margins without clamping)
@@ -973,7 +1091,8 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
       minY = Math.min(minY, s.yStart, s.yEnd);
       maxY = Math.max(maxY, s.yStart, s.yEnd);
     }
-    const padY = Math.max(100, (maxY - minY) * 0.14);
+    const rangeY = Math.max(1, maxY - minY);
+    const padY = Math.max(rangeY * 0.14, maxY < 100 ? 5 : 50);
 
     chart.setOption({
       animationDuration: 200,
@@ -991,11 +1110,16 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
           return `<strong>${step.label}</strong>: <span style="font-family:'IBM Plex Mono',monospace;font-weight:700">${Math.round(step.displayVal).toLocaleString('uk-UA')} ${activeSym}/т</span>`;
         },
       },
-      grid: { left: 52, right: 12, top: 26, bottom: 24 },
+      grid: { left: 52, right: 12, top: 26, bottom: 28 },
       xAxis: {
         type: 'category',
         data: steps.map((s) => s.label),
-        axisLabel: { color: inkSec, fontSize: 10, fontWeight: 600 },
+        axisLabel: {
+          color: inkSec,
+          fontSize: el.clientWidth < 460 ? 9.5 : 10,
+          fontWeight: 600,
+          interval: 0,
+        },
       },
       yAxis: {
         type: 'value',
@@ -1080,6 +1204,9 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         paymentForm,
         f2DiscountPct: farmParams.f2DiscountPct,
         customUsdRate: activeCustomUsdRate,
+        useRealCpi: useRealCpi && currencyMode === 'uah',
+        cpiMap,
+        latestCpiIndex,
       },
     );
   }, [
@@ -1096,6 +1223,10 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
     paymentForm,
     farmParams.f2DiscountPct,
     activeCustomUsdRate,
+    useRealCpi,
+    currencyMode,
+    cpiMap,
+    latestCpiIndex,
   ]);
 
   const allTabs: { id: AnalyticsTabId; label: string; icon: React.ReactNode }[] = [
@@ -1109,16 +1240,32 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
   return (
     <section className="glass-card mt-3 rounded-2xl lg:mt-4">
       <div className={`border-b border-[var(--border-hairline)] p-2 sm:p-2.5 ${isMobileCalcOnly ? 'hidden lg:block' : ''}`}>
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-1">
-          {allTabs.map((t) => {
+        <div
+          role="tablist"
+          aria-label="Розділи аналітики"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] p-1"
+        >
+          {allTabs.map((t, idx) => {
             const active = effectiveTab === t.id;
             const hideOnMobile = t.id === 'calculator';
             return (
               <button
                 key={t.id}
+                id={`analytics-tab-${t.id}`}
                 type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={`analytics-panel-${t.id}`}
                 data-testid={`tab-${t.id}`}
                 onClick={() => onTabChange(t.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                  e.preventDefault();
+                  const dir = e.key === 'ArrowRight' ? 1 : -1;
+                  const next = allTabs[(idx + dir + allTabs.length) % allTabs.length];
+                  onTabChange(next.id);
+                  document.getElementById(`analytics-tab-${next.id}`)?.focus();
+                }}
                 className={`glass-key inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold ${
                   hideOnMobile ? 'hidden lg:inline-flex' : ''
                 } ${active ? 'glass-key-active' : ''}`}
@@ -1131,7 +1278,13 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
         </div>
       </div>
 
-      <div className="p-3 sm:p-4">
+      <div
+        key={effectiveTab}
+        id={`analytics-panel-${effectiveTab}`}
+        role="tabpanel"
+        aria-labelledby={`analytics-tab-${effectiveTab}`}
+        className="atlas-panel-enter p-3 sm:p-4"
+      >
         {/* 1. ВПЛИВ ПОДІЙ (EVENT STUDY) */}
         {effectiveTab === 'events' && (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -1146,7 +1299,11 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                   onClick={() => setShowAddEventForm((v) => !v)}
                   className="glass-key inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold text-[var(--gold-ink)]"
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      showAddEventForm ? 'rotate-45' : ''
+                    }`}
+                  />
                   {showAddEventForm ? 'Сховати форму' : 'Додати свою подію'}
                 </button>
               </div>
@@ -1171,7 +1328,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                     setNewEvImpact('');
                     setShowAddEventForm(false);
                   }}
-                  className="glass-card space-y-2 rounded-xl p-3 text-xs"
+                  className="atlas-hud-in space-y-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/85 p-3 text-xs"
                 >
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -1181,12 +1338,12 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                       max="2035-12-31"
                       value={newEvDate}
                       onChange={(e) => setNewEvDate(e.target.value)}
-                      className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 font-mono-num font-bold text-[var(--ink-primary)] outline-none"
+                      className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 font-mono-num font-bold text-[var(--ink-primary)]"
                     />
                     <select
                       value={newEvCat}
                       onChange={(e) => setNewEvCat(e.target.value as EventCategory)}
-                      className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 font-bold text-[var(--ink-primary)] outline-none"
+                      className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 font-bold text-[var(--ink-primary)]"
                     >
                       <option value="war_logistics">Війна та логістика</option>
                       <option value="trade_policy">Торгівля та квоти</option>
@@ -1201,7 +1358,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                     placeholder="Коротка назва події..."
                     value={newEvTitle}
                     onChange={(e) => setNewEvTitle(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 font-semibold text-[var(--ink-primary)] outline-none"
+                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 font-semibold text-[var(--ink-primary)]"
                   />
                   <textarea
                     rows={2}
@@ -1209,7 +1366,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                     placeholder="Коментар про причину (необов’язково)..."
                     value={newEvImpact}
                     onChange={(e) => setNewEvImpact(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 text-[var(--ink-primary)] outline-none"
+                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 text-[var(--ink-primary)]"
                   />
                   <p className="text-[11px] leading-snug text-[var(--ink-secondary)]">
                     Ціни на графіку залишаються реальними. Ви вказуєте дату події — система сама знайде ціну до неї та порахує Δ% через +7, +30 і +60 днів.
@@ -1256,7 +1413,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                             type="button"
                             aria-label="Видалити власну подію"
                             onClick={() => onDeleteCustomEvent(ev.id)}
-                            className="absolute right-2 top-2 z-10 rounded p-0.5 text-[var(--neg-ink)] hover:bg-[var(--neg-tint)]"
+                            className="btn-compact absolute right-2 top-2 z-10 rounded p-0.5 text-[var(--neg-ink)] hover:bg-[var(--neg-tint)]"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
@@ -1267,7 +1424,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
               </div>
             </div>
 
-            <div className="glass-card rounded-2xl p-3.5 sm:p-4 lg:col-span-7">
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/75 p-3.5 sm:p-4 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className={`rounded-md px-2.5 py-0.5 text-xs font-bold ${CAT_BADGE[activeEvent.category].cls}`}>
                   {CAT_BADGE[activeEvent.category].label}
@@ -1282,12 +1439,14 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <h3 className="font-editorial mt-2 text-[16px] font-bold text-[var(--ink-primary)]">
-                {activeEvent.title_uk}
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                {activeEvent.impact_uk} ({activeEvent.source_label})
-              </p>
+              <div key={activeEvent.id} className="atlas-text-swap">
+                <h3 className="font-editorial mt-2 text-[16px] font-bold text-[var(--ink-primary)]">
+                  {activeEvent.title_uk}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                  {activeEvent.impact_uk} ({activeEvent.source_label})
+                </p>
+              </div>
 
               {/* Desktop table */}
               <div className="mt-3 hidden overflow-x-auto sm:block">
@@ -1409,15 +1568,16 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                 <span className="glass-icon-well h-7 w-7 rounded-lg">
                   <CropIcon seriesId={seasonSeries.id} cropGroupUk={seasonSeries.crop_group_uk} size={17} />
                 </span>
-                <label className="text-xs font-bold text-[var(--ink-primary)]">Культура:</label>
+                <label htmlFor="seasonality-series-select" className="text-xs font-bold text-[var(--ink-primary)]">Культура:</label>
                 <select
+                  id="seasonality-series-select"
                   data-testid="seasonality-series-select"
                   value={seasonSeries.id}
                   onChange={(e) => {
                     setSeasonSeriesId(e.target.value);
                     setDisabledSeasonYears([]);
                   }}
-                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 text-xs font-bold text-[var(--ink-primary)] outline-none"
+                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 text-xs font-bold text-[var(--ink-primary)]"
                 >
                   {visibleSeries.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -1438,13 +1598,33 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="season-preset-prewar"
+                    disabled={!seasonAvailableYears.some((y) => y <= '2021')}
+                    onClick={() =>
+                      setDisabledSeasonYears(
+                        seasonAvailableYears.filter((y) => y > '2021'),
+                      )
+                    }
+                    className={`glass-key rounded-lg px-2 py-1 text-[11px] font-bold disabled:opacity-40 ${
+                      seasonAvailableYears.some((y) => y <= '2021') &&
+                      disabledSeasonYears.length === seasonAvailableYears.filter((y) => y > '2021').length &&
+                      seasonAvailableYears.filter((y) => y > '2021').every((y) => disabledSeasonYears.includes(y))
+                        ? 'glass-key-active'
+                        : ''
+                    }`}
+                  >
+                    2019–2021
+                  </button>
+                  <button
+                    type="button"
                     data-testid="season-preset-war"
+                    disabled={!seasonAvailableYears.some((y) => y >= '2022')}
                     onClick={() =>
                       setDisabledSeasonYears(
                         seasonAvailableYears.filter((y) => y < '2022'),
                       )
                     }
-                    className={`glass-key rounded-lg px-2 py-1 text-[11px] font-bold ${
+                    className={`glass-key rounded-lg px-2 py-1 text-[11px] font-bold disabled:opacity-40 ${
                       seasonAvailableYears.some((y) => y < '2022') &&
                       disabledSeasonYears.length === seasonAvailableYears.filter((y) => y < '2022').length &&
                       seasonAvailableYears.filter((y) => y < '2022').every((y) => disabledSeasonYears.includes(y))
@@ -1453,24 +1633,6 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                     }`}
                   >
                     2022–{maxDate.slice(0, 4)}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="season-preset-recent"
-                    onClick={() =>
-                      setDisabledSeasonYears(
-                        seasonAvailableYears.filter((y) => y < '2023'),
-                      )
-                    }
-                    className={`glass-key rounded-lg px-2 py-1 text-[11px] font-bold ${
-                      seasonAvailableYears.some((y) => y < '2023') &&
-                      disabledSeasonYears.length === seasonAvailableYears.filter((y) => y < '2023').length &&
-                      seasonAvailableYears.filter((y) => y < '2023').every((y) => disabledSeasonYears.includes(y))
-                        ? 'glass-key-active'
-                        : ''
-                    }`}
-                  >
-                    2023–{maxDate.slice(0, 4)}
                   </button>
                 </div>
                 <span data-testid="season-years-badge" className="text-xs text-[var(--ink-secondary)]">
@@ -1522,7 +1684,77 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                 )}
               </div>
             </div>
-            <div ref={seasonChartRef} className="mt-3 h-[280px] w-full sm:h-[320px]" />
+            {/* Touch-friendly year toggle chips for all Seasonality views */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-[11px] font-semibold text-[var(--ink-secondary)]">
+                Роки у графіку/середній:
+              </span>
+              {seasonAvailableYears.map((yr) => {
+                const active = !disabledSeasonYears.includes(yr);
+                const mCount = seasonMonthCountByYear[yr] ?? 12;
+                const isPartial = mCount < 12;
+                const dotCol = (theme === 'dark' ? YEAR_COLORS_DARK : YEAR_COLORS_LIGHT)[yr] ?? 'var(--accent-gold)';
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    data-testid={`season-year-chip-${yr}`}
+                    aria-pressed={active}
+                    title={
+                      isPartial
+                        ? `${yr}: неповний рік (${mCount}/12 міс.) — не спотворює середню, поки обрані повні роки`
+                        : `${yr}: повний рік (${mCount}/12 міс.)`
+                    }
+                    onClick={() => toggleSeasonYear(yr)}
+                    className={`glass-key btn-compact inline-flex min-h-[30px] items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono-num text-[11px] font-bold transition ${
+                      active ? 'glass-key-atlas-active text-[var(--ink-primary)]' : 'opacity-45'
+                    }`}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: dotCol }}
+                    />
+                    <span>{yr}</span>
+                    {isPartial && <span className="text-[9.5px] opacity-65">*</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {seasonView === 'band' && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Накласти рік на коридор:
+                </span>
+                {seasonAvailableYears.map((yr) => {
+                  const active = corridorOverlayYears.includes(yr);
+                  const dotCol =
+                    active && theme === 'light' && yr === '2026'
+                      ? '#E2AE4B'
+                      : (theme === 'dark' ? YEAR_COLORS_DARK : YEAR_COLORS_LIGHT)[yr] ?? 'var(--accent-gold)';
+                  return (
+                    <button
+                      key={yr}
+                      type="button"
+                      data-testid={`corridor-overlay-${yr}`}
+                      aria-pressed={active}
+                      onClick={() => toggleCorridorOverlayYear(yr)}
+                      className={`glass-key btn-compact inline-flex min-h-[30px] items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono-num text-[11px] font-bold transition ${
+                        active ? 'glass-key-active' : 'opacity-65'
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${active ? 'ring-1 ring-white/40' : ''}`}
+                        style={{ backgroundColor: dotCol }}
+                      />
+                      <span>{yr}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div key={seasonView} className="atlas-panel-enter">
+              <div ref={seasonChartRef} className="mt-3 h-[280px] w-full sm:h-[320px]" />
+            </div>
             {seasonSeries.gap_count > 0 && (
               <p
                 data-testid="season-gap-note"
@@ -1576,11 +1808,12 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-bold text-[var(--ink-primary)]">Культура А:</span>
+                <label htmlFor="spread-a-select" className="font-bold text-[var(--ink-primary)]">Культура А:</label>
                 <select
+                  id="spread-a-select"
                   value={spreadA.id}
                   onChange={(e) => setSpreadAId(e.target.value)}
-                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 text-xs font-bold text-[var(--ink-primary)] outline-none"
+                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 text-xs font-bold text-[var(--ink-primary)]"
                 >
                   {visibleSeries.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -1588,11 +1821,12 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                     </option>
                   ))}
                 </select>
-                <span className="font-bold text-[var(--ink-secondary)]">проти культури Б:</span>
+                <label htmlFor="spread-b-select" className="font-bold text-[var(--ink-secondary)]">проти культури Б:</label>
                 <select
+                  id="spread-b-select"
                   value={spreadB.id}
                   onChange={(e) => setSpreadBId(e.target.value)}
-                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 text-xs font-bold text-[var(--ink-primary)] outline-none"
+                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 text-xs font-bold text-[var(--ink-primary)]"
                 >
                   {visibleSeries.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -1606,7 +1840,11 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                   <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--gold-tint)] px-2.5 py-1 font-mono-num text-xs font-bold text-[var(--gold-ink)]">
                     Середнє: {spreadResult.avgRatio.toFixed(2)}x
                     {spreadResult.avgSpread !== null
-                      ? ` · ${spreadResult.avgSpread >= 0 ? '+' : ''}${Math.round(spreadResult.avgSpread).toLocaleString('uk-UA')} ${activeSym}`
+                      ? ` · ${spreadResult.avgSpread >= 0 ? '+' : ''}${
+                          unitMode === 'kg'
+                            ? spreadResult.avgSpread.toFixed(2)
+                            : Math.round(spreadResult.avgSpread).toLocaleString('uk-UA')
+                        } ${activeSym}`
                       : ''}
                   </div>
                 )}
@@ -1666,8 +1904,8 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
             </div>
 
             {calcSubMode === 'farm' ? (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                <div className="glass-card space-y-3 rounded-2xl p-3.5 sm:p-4 lg:col-span-6">
+              <div key="farm" className="atlas-panel-enter grid grid-cols-1 gap-4 lg:grid-cols-12">
+                <div className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/75 p-3.5 sm:p-4 lg:col-span-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="glass-icon-well h-8 w-8 rounded-xl">
@@ -1691,7 +1929,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         type="button"
                         data-testid="farm-apply-crop-defaults"
                         onClick={() => {
-                          const d = getCropAgroDefaults(primaryFarmSeries.crop_group);
+                          const d = getCropAgroDefaults(primaryFarmSeries.crop_group, primaryFarmSeries.id);
                           onFarmParamsChange({
                             ...farmParams,
                             yieldPerHa: d.yieldPerHa,
@@ -1707,17 +1945,18 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-[var(--ink-secondary)]">
+                    <label htmlFor="farm-series-select" className="block text-xs font-bold text-[var(--ink-secondary)]">
                       Культура розрахунку (для прибутку на графіку)
                     </label>
                     <select
+                      id="farm-series-select"
                       data-testid="farm-series-select"
                       value={primaryFarmSeries?.id ?? visibleSeries[0]?.id ?? ''}
                       onChange={(e) => {
                         const nextId = e.target.value;
                         onFocusFarmSeries(nextId);
                       }}
-                      className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 text-xs font-bold text-[var(--ink-primary)] outline-none"
+                      className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 text-xs font-bold text-[var(--ink-primary)]"
                     >
                       {visibleSeries.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -1757,7 +1996,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         onCommit={(val) =>
                           onFarmParamsChange({ ...farmParams, areaHa: val })
                         }
-                        className="h-9 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 text-center font-mono-num text-sm font-bold text-[var(--ink-primary)] outline-none"
+                        className="h-9 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 text-center font-mono-num text-sm font-bold text-[var(--ink-primary)]"
                       />
                       <button
                         type="button"
@@ -1804,7 +2043,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         onCommit={(val) =>
                           onFarmParamsChange({ ...farmParams, yieldPerHa: val })
                         }
-                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                       />
                     </div>
                     <div>
@@ -1820,7 +2059,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         onCommit={(val) =>
                           onFarmParamsChange({ ...farmParams, costPerHaUah: val })
                         }
-                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                       />
                     </div>
                     <div>
@@ -1836,7 +2075,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         onCommit={(val) =>
                           onFarmParamsChange({ ...farmParams, logisticsUah: val })
                         }
-                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                       />
                     </div>
                   </div>
@@ -1863,7 +2102,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                           onEmpty={() =>
                             onFarmParamsChange({ ...farmParams, targetPriceUah: null })
                           }
-                          className="w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                          className="w-24 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                         />
                         <button
                           type="button"
@@ -1978,7 +2217,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                                 onClick={() =>
                                   onFarmParamsChange({ ...farmParams, storageMonths: m })
                                 }
-                                className={`rounded px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${
+                                className={`btn-compact rounded px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${
                                   farmParams.storageMonths === m
                                     ? 'glass-key-active'
                                     : 'border border-[var(--border-hairline)] text-[var(--ink-secondary)]'
@@ -1998,7 +2237,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                           onCommit={(val) =>
                             onFarmParamsChange({ ...farmParams, storageMonths: val })
                           }
-                          className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                          className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                         />
                       </div>
                       <div>
@@ -2014,7 +2253,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                           onCommit={(val) =>
                             onFarmParamsChange({ ...farmParams, storageCostPerTonneMonth: val })
                           }
-                          className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                          className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                         />
                       </div>
                       <div>
@@ -2028,7 +2267,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                             onClick={() =>
                               onPaymentFormChange(paymentForm === 'f2' ? 'f1' : 'f2')
                             }
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            className={`btn-compact rounded px-1.5 py-0.5 text-[10px] font-bold ${
                               paymentForm === 'f2'
                                 ? 'glass-key-active'
                                 : 'border border-[var(--border-hairline)] text-[var(--gold-ink)]'
@@ -2046,7 +2285,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                           onCommit={(val) =>
                             onFarmParamsChange({ ...farmParams, f2DiscountPct: val })
                           }
-                          className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                          className="mt-1 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                         />
                       </div>
                     </div>
@@ -2109,7 +2348,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                               customUsdRate: val,
                             })
                           }
-                          className="w-20 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                          className="w-20 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2 py-1 text-right font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                         />
                       </div>
                       <input
@@ -2133,7 +2372,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                 </div>
 
                 {/* Farm Economics Summary Cards */}
-                <div className="glass-card flex flex-col justify-between gap-3 rounded-2xl p-3.5 sm:p-4 lg:col-span-6">
+                <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/75 p-3.5 sm:p-4 lg:col-span-6">
                   {!farmEconomics || farmEconomics.latestPrice === null ? (
                     <div className="rounded-xl bg-[var(--gold-tint)] p-3 text-xs font-semibold text-[var(--gold-ink)]">
                       На обраний інтервал дат немає даних для вибраної культури.
@@ -2330,8 +2569,8 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                <div className="glass-card space-y-3 rounded-2xl p-3.5 sm:p-4 lg:col-span-5">
+              <div key="hold" className="atlas-panel-enter grid grid-cols-1 gap-4 lg:grid-cols-12">
+                <div className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/75 p-3.5 sm:p-4 lg:col-span-5">
                   <div className="flex items-center gap-2">
                     <span className="glass-icon-well h-8 w-8 rounded-xl">
                       <CropIcon seriesId={calcSeries?.id ?? 'wheat_ua_exw'} cropGroupUk={calcSeries?.crop_group_uk} size={19} />
@@ -2341,12 +2580,13 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                     </h3>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[var(--ink-secondary)]">Культура</label>
+                    <label htmlFor="calc-series-select" className="block text-xs font-bold text-[var(--ink-secondary)]">Культура</label>
                     <select
+                      id="calc-series-select"
                       data-testid="calc-series-select"
                       value={calcSeries?.id ?? ''}
                       onChange={(e) => handleCalcSeriesChange(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 text-xs font-bold text-[var(--ink-primary)] outline-none"
+                      className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 text-xs font-bold text-[var(--ink-primary)]"
                     >
                       {visibleSeries.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -2364,7 +2604,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         max={100000}
                         value={calcTonnage}
                         onCommit={setCalcTonnage}
-                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                       />
                     </div>
                     <div>
@@ -2392,7 +2632,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         step={10}
                         value={holdStorageRate}
                         onCommit={setHoldStorageRate}
-                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-3 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                       />
                     </div>
                   </div>
@@ -2406,7 +2646,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         max={maxDate}
                         value={calcBuyDate}
                         onChange={(e) => setCalcBuyDate(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                       />
                     </div>
                     <div>
@@ -2418,13 +2658,13 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                         max={maxDate}
                         value={calcSellDate}
                         onChange={(e) => setCalcSellDate(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)] outline-none"
+                        className="mt-1 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] px-2.5 py-2 font-mono-num text-xs font-bold text-[var(--ink-primary)]"
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="glass-card rounded-2xl p-3.5 sm:p-4 lg:col-span-7">
+                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/75 p-3.5 sm:p-4 lg:col-span-7">
                   {!calcOutcome.ok ? (
                     <div
                       data-testid="calc-error"
@@ -2487,7 +2727,9 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                           {calcOutcome.data.fxGainUah >= 0 ? '+' : ''}
                           {Math.round(calcOutcome.data.fxGainUah).toLocaleString('uk-UA')} ₴
                         </span>{' '}
-                        — різниця через зміну курсу НБУ між датою збору та датою продажу.
+                        {activeCustomUsdRate !== null
+                          ? `— застосовано фіксований свій курс ${activeCustomUsdRate.toFixed(2)} ₴/$ на обидві дати (курсова різниця 0).`
+                          : '— різниця через зміну курсу НБУ між датою збору та датою продажу.'}
                       </div>
                       {calcOutcome.data.storageCostUah > 0 ? (
                         <div
@@ -2565,7 +2807,7 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                 return (
                   <div
                     key={s.id}
-                    className={`glass-card rounded-xl p-3 text-xs ${isHidden ? 'opacity-50' : ''}`}
+                    className={`rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/75 p-3 text-xs ${isHidden ? 'opacity-50' : ''}`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="font-bold text-[var(--ink-primary)]">{s.name_uk}</div>

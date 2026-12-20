@@ -11,6 +11,7 @@ import {
   computeSeriesValues,
   findCommonAnchorDate,
   getBasisAdjustmentUah,
+  getCropAgroDefaults,
   lookupCpiIndex,
   lookupFxNearest,
   subtractOneYearIso,
@@ -669,5 +670,83 @@ describe('pricing math engine & regressions', () => {
     const multiRoundTrip = parseUserCsvSeriesList(multiExported, 'Batch', 'UAH', 'tonne', sampleFx);
     expect(multiRoundTrip.seriesList.length).toBe(2);
     expect(multiRoundTrip.seriesList[0].points[0][3]).toBe(9720);
+  });
+
+  it('guards seasonality partial years, resolves vegetable defaults by seriesId, and applies CPI in hold scenario', () => {
+    const pts: PricePointTuple[] = [];
+    for (let m = 1; m <= 12; m += 1) {
+      pts.push([`2024-${String(m).padStart(2, '0')}-01`, 200, 180, 8000]);
+    }
+    for (let m = 1; m <= 4; m += 1) {
+      pts.push([`2022-${String(m).padStart(2, '0')}-01`, 300, 270, 9000]);
+    }
+    const s = mkSeries('wheat_ua_fob', pts, 'monthly');
+    // Turning off nothing / explicitly including both with onlyCompleteForAvg=true keeps 2022 out of average
+    const seas = computeSeasonality(
+      s,
+      'uah',
+      27.29,
+      'tonne',
+      sampleCpi,
+      false,
+      180,
+      0,
+      null,
+      'exw',
+      0,
+      ['2022', '2024'],
+      'f1',
+      17,
+      true,
+    );
+    expect(seas.completeYearsUsed).toEqual(['2024']);
+    expect(seas.average[0]).toBe(8000);
+
+    // If ONLY the partial year is selected, gracefully show it instead of blank average
+    const seasPartialOnly = computeSeasonality(
+      s,
+      'uah',
+      27.29,
+      'tonne',
+      sampleCpi,
+      false,
+      180,
+      0,
+      null,
+      'exw',
+      0,
+      ['2022'],
+      'f1',
+      17,
+      true,
+    );
+    expect(seasPartialOnly.completeYearsUsed).toEqual(['2022']);
+    expect(seasPartialOnly.average[0]).toBe(9000);
+
+    expect(getCropAgroDefaults('vegetables', 'cabbage_ua').yieldPerHa).toBe(35);
+    expect(getCropAgroDefaults('vegetables', 'apples_ua').yieldPerHa).toBe(28);
+    expect(getCropAgroDefaults('vegetables', 'onions_ua').yieldPerHa).toBe(32);
+    expect(getCropAgroDefaults('vegetables', 'carrots_ua').yieldPerHa).toBe(30);
+
+    // Hold-vs-Sell respects CPI deflation in UAH mode (2021-06 CPI=100, 2026-11 CPI=180 -> 9000 -> 5000 real UAH)
+    const cpiSeries = mkSeries('wheat_ua_exw', [
+      ['2021-06-01', 200, 165, 5500],
+      ['2026-11-01', 200, 184, 9000],
+    ]);
+    const holdCpi = computeHoldVsSellScenario(
+      cpiSeries,
+      10,
+      '2021-06-01',
+      '2026-11-01',
+      27.29,
+      sampleFx,
+      0,
+      { useRealCpi: true, cpiMap: sampleCpi, latestCpiIndex: 180 },
+    );
+    expect(holdCpi.ok).toBe(true);
+    if (holdCpi.ok) {
+      expect(holdCpi.data.buyRevenue.uah).toBe(55000);
+      expect(holdCpi.data.sellRevenue.uah).toBe(50000);
+    }
   });
 });

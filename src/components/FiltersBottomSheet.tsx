@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
 import { Download, FileSpreadsheet, RotateCcw, Upload, X } from 'lucide-react';
 import { DraftNumberInput } from './DraftNumberInput';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import type {
   BaseRateEntry,
   ChartScaleMode,
@@ -109,14 +110,8 @@ export const FiltersBottomSheet: React.FC<FiltersBottomSheetProps> = ({
   onOpenCsvImport,
   theme,
 }) => {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y(isOpen, onClose, dialogRef);
 
   if (!isOpen) return null;
 
@@ -131,12 +126,15 @@ export const FiltersBottomSheet: React.FC<FiltersBottomSheetProps> = ({
       data-testid="filters-bottom-sheet"
     >
       <div
-        className="fixed inset-0 backdrop-blur-xs"
+        className="atlas-backdrop-in fixed inset-0 backdrop-blur-xs"
         style={{ backgroundColor: 'var(--backdrop-overlay)' }}
         onClick={onClose}
       />
 
-      <div className="relative z-10 flex max-h-[85dvh] w-full flex-col rounded-t-2xl border-t border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] shadow-[0_-14px_38px_rgba(0,0,0,0.28)]">
+      <div
+        ref={dialogRef}
+        className="atlas-sheet-up relative z-10 flex max-h-[85dvh] w-full flex-col rounded-t-2xl border-t border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] shadow-[0_-14px_38px_rgba(0,0,0,0.28)]"
+      >
         <div className="flex flex-col items-center border-b border-[var(--border-hairline)] px-4 pb-3 pt-2.5">
           <div className="mb-2 h-1 w-10 rounded-full bg-[var(--border-control)]" />
           <div className="flex w-full items-center justify-between">
@@ -326,7 +324,7 @@ export const FiltersBottomSheet: React.FC<FiltersBottomSheetProps> = ({
                     aria-label="Свій відсоток ПДВ"
                     value={vatRate}
                     onCommit={onVatRateChange}
-                    className="w-10 bg-transparent text-center outline-none"
+                    className="w-10 rounded bg-transparent text-center focus-visible:outline-2"
                   />
                   <span className="text-[var(--ink-secondary)]">%</span>
                 </label>
@@ -399,7 +397,7 @@ export const FiltersBottomSheet: React.FC<FiltersBottomSheetProps> = ({
                   max={endDate}
                   value={startDate}
                   onChange={(e) => e.target.value && onRangeChange(e.target.value, endDate)}
-                  className="mt-0.5 w-full bg-transparent font-mono-num font-bold text-[var(--ink-primary)] outline-none"
+                  className="mt-0.5 w-full rounded bg-transparent font-mono-num font-bold text-[var(--ink-primary)]"
                 />
               </label>
               <label className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 py-2 text-xs">
@@ -410,7 +408,7 @@ export const FiltersBottomSheet: React.FC<FiltersBottomSheetProps> = ({
                   max={maxDate}
                   value={endDate}
                   onChange={(e) => e.target.value && onRangeChange(startDate, e.target.value)}
-                  className="mt-0.5 w-full bg-transparent font-mono-num font-bold text-[var(--ink-primary)] outline-none"
+                  className="mt-0.5 w-full rounded bg-transparent font-mono-num font-bold text-[var(--ink-primary)]"
                 />
               </label>
             </div>

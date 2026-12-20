@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PanelLeftOpen } from 'lucide-react';
 import type {
   AgroDataset,
@@ -170,8 +170,23 @@ export function App() {
   } | null>(null);
 
   const mainChartRef = useRef<MainPriceChartHandle | null>(null);
+  const headerWrapperRef = useRef<HTMLDivElement | null>(null);
   const desktopChartSectionRef = useRef<HTMLDivElement | null>(null);
   const analyticsSectionRef = useRef<HTMLDivElement | null>(null);
+  const [headerHeightPx, setHeaderHeightPx] = useState<number>(134);
+
+  useEffect(() => {
+    const el = headerWrapperRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) setHeaderHeightPx(Math.ceil(h));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [dataset, headerFiltersOpen, largeText]);
 
   useEffect(() => {
     try {
@@ -435,7 +450,7 @@ export function App() {
     if (marketLayer !== 'both') n += 1;
     if (scaleMode !== 'absolute') n += 1;
     if (unitMode !== 'tonne') n += 1;
-    if (useRealCpi) n += 1;
+    if (useRealCpi && currencyMode === 'uah') n += 1;
     if (vatRate !== 0) n += 1;
     if (saleBasis !== 'exw') n += 1;
     if (paymentForm !== 'f1') n += 1;
@@ -446,6 +461,7 @@ export function App() {
     marketLayer,
     scaleMode,
     unitMode,
+    currencyMode,
     useRealCpi,
     vatRate,
     saleBasis,
@@ -525,6 +541,44 @@ export function App() {
     setMobileTab('crops');
   }, []);
 
+  const pendingChartAnchorRef = useRef<number | null>(null);
+
+  const handleMarketLayerChange = useCallback(
+    (nextLayer: MarketLayer) => {
+      if (nextLayer === marketLayer) {
+        pendingChartAnchorRef.current = null;
+        return;
+      }
+      const chartEl = desktopChartSectionRef.current?.querySelector<HTMLElement>(
+        '[data-testid="main-price-chart"]',
+      );
+      const rect = chartEl?.getBoundingClientRect();
+      if (chartEl && rect && rect.height > 0 && window.scrollY > 40) {
+        pendingChartAnchorRef.current = rect.top;
+      } else {
+        pendingChartAnchorRef.current = null;
+      }
+      setMarketLayer(nextLayer);
+    },
+    [marketLayer],
+  );
+
+  useLayoutEffect(() => {
+    const prevTop = pendingChartAnchorRef.current;
+    if (prevTop === null) return;
+    pendingChartAnchorRef.current = null;
+    const chartEl = desktopChartSectionRef.current?.querySelector<HTMLElement>(
+      '[data-testid="main-price-chart"]',
+    );
+    if (!chartEl) return;
+    const rect = chartEl.getBoundingClientRect();
+    if (rect.height === 0) return;
+    const delta = rect.top - prevTop;
+    if (Math.abs(delta) > 2) {
+      window.scrollBy({ top: delta, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [marketLayer]);
+
   const handleRangeChange = useCallback((s: string, e: string) => {
     setStartDate(s);
     setEndDate(e);
@@ -543,13 +597,10 @@ export function App() {
     setActiveTab('events');
   }, []);
 
-  const handleSelectEventFromChart = useCallback(
-    (id: string) => {
-      handleSelectEvent(id);
-      setMobileTab('analytics');
-    },
-    [handleSelectEvent],
-  );
+  const handleSelectEventFromChart = useCallback((id: string | null) => {
+    setSelectedEventId(id);
+    if (id) setActiveTab('events');
+  }, []);
 
   const handleSelectEventAndScroll = useCallback((eventId: string) => {
     setSelectedEventId(eventId);
@@ -564,36 +615,45 @@ export function App() {
 
   const handleToggleHideSeries = useCallback(
     (id: string) => {
-      setHiddenSeriesIds((prev) => {
-        const isCurrentlyHidden = prev.includes(id);
-        if (!isCurrentlyHidden) {
-          if (selectedIds.includes(id)) {
-            hiddenSelectionRef.current.add(id);
-          }
-          return [...prev, id];
+      const isCurrentlyHidden = hiddenSeriesIds.includes(id);
+      if (!isCurrentlyHidden) {
+        if (selectedIds.includes(id)) {
+          hiddenSelectionRef.current.add(id);
         }
-        return prev.filter((x) => x !== id);
-      });
-      setSelectedIds((prev) => prev.filter((x) => x !== id));
-      setFocusedSeriesId((prev) => (prev === id ? null : prev));
+        setHiddenSeriesIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+        setSelectedIds((prev) => prev.filter((x) => x !== id));
+        setFocusedSeriesId((prev) => (prev === id ? null : prev));
+      } else {
+        const wasSelected = hiddenSelectionRef.current.has(id);
+        hiddenSelectionRef.current.delete(id);
+        setHiddenSeriesIds((prev) => prev.filter((x) => x !== id));
+        if (wasSelected) {
+          setSelectedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+        }
+      }
     },
-    [selectedIds],
+    [hiddenSeriesIds, selectedIds],
   );
 
   const handleRestoreHiddenSeries = useCallback(() => {
-    setSelectedIds((prev) => {
-      const toRestore = allSeries
-        .filter(
-          (s) =>
-            hiddenSeriesIds.includes(s.id) &&
-            (hiddenSelectionRef.current.has(s.id) || s.default_active),
-        )
-        .map((s) => s.id);
-      hiddenSelectionRef.current.clear();
-      return Array.from(new Set([...prev, ...toRestore]));
-    });
+    const toRestore = allSeries
+      .filter(
+        (s) =>
+          hiddenSeriesIds.includes(s.id) &&
+          (hiddenSelectionRef.current.has(s.id) || s.default_active),
+      )
+      .map((s) => s.id);
+    hiddenSelectionRef.current.clear();
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...toRestore])));
     setHiddenSeriesIds([]);
   }, [allSeries, hiddenSeriesIds]);
+
+  const handleMobileTabChange = useCallback((tab: MobileTabId) => {
+    setMobileTab(tab);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024 && window.scrollY > 80) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
 
   const handleDeleteCustomSeries = useCallback((id: string) => {
     setCustomSeries((prev) => prev.filter((s) => s.id !== id));
@@ -611,7 +671,6 @@ export function App() {
     };
     setCustomEvents((prev) => [...prev, created]);
     setSelectedEventId(created.id);
-    setEventDensity('all');
   }, []);
 
   const handleDeleteCustomEvent = useCallback((id: string) => {
@@ -750,6 +809,7 @@ export function App() {
     <div className="relative min-h-screen pb-24 lg:pb-10">
       <TopographicBackdrop />
 
+      <div ref={headerWrapperRef} className="sticky top-0 z-30">
       <HeaderControls
         currencyMode={currencyMode}
         onCurrencyModeChange={setCurrencyMode}
@@ -757,7 +817,7 @@ export function App() {
         onBaseYearChange={setBaseYear}
         baseRates={dataset.meta.base_rates}
         marketLayer={marketLayer}
-        onMarketLayerChange={setMarketLayer}
+        onMarketLayerChange={handleMarketLayerChange}
         scaleMode={scaleMode}
         onScaleModeChange={setScaleMode}
         unitMode={unitMode}
@@ -790,11 +850,16 @@ export function App() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
       />
+      </div>
 
-      <main className="relative mx-auto max-w-[1680px] px-3 pt-3 sm:px-4 sm:pt-4">
+      <main
+        style={{ '--header-h': `${headerHeightPx}px` } as React.CSSProperties}
+        className="relative mx-auto max-w-[1680px] px-3 pt-3 sm:px-4 sm:pt-4"
+      >
         {/* UNIFIED SINGLE-MOUNT WORKSPACE */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
           <div
+            style={{ top: `${headerHeightPx + 12}px` }}
             className={`${
               mobileTab === 'crops'
                 ? cropsSidebarOpen
@@ -803,9 +868,7 @@ export function App() {
                 : cropsSidebarOpen
                   ? 'hidden lg:block'
                   : 'hidden'
-            } lg:sticky ${
-              headerFiltersOpen ? 'lg:top-[146px]' : 'lg:top-[96px]'
-            } lg:w-[278px] lg:shrink-0 xl:w-[294px]`}
+            } lg:sticky lg:w-[278px] lg:shrink-0 xl:w-[294px]`}
           >
             <CropSelectorSidebar
               layerSeries={layerSeries}
@@ -813,7 +876,7 @@ export function App() {
               selectedIds={selectedIds}
               visibleSelectedCount={selectedSeries.length}
               marketLayer={marketLayer}
-              onMarketLayerChange={setMarketLayer}
+              onMarketLayerChange={handleMarketLayerChange}
               onToggleSeries={handleToggleSeries}
               onResetDefaults={handleResetDefaults}
               onOpenCsvImport={() => setCsvModalOpen(true)}
@@ -836,9 +899,8 @@ export function App() {
 
           {!cropsSidebarOpen && (
             <div
-              className={`hidden lg:sticky ${
-                headerFiltersOpen ? 'lg:top-[146px]' : 'lg:top-[96px]'
-              } lg:flex lg:shrink-0`}
+              style={{ top: `${headerHeightPx + 12}px` }}
+              className="atlas-rail-in hidden lg:sticky lg:flex lg:shrink-0"
             >
               <button
                 type="button"
@@ -915,13 +977,12 @@ export function App() {
           </div>
 
           <div
+            style={{ top: `${headerHeightPx + 12}px` }}
             className={`${
               mobileTab === 'chart'
                 ? 'w-full'
                 : 'hidden w-full lg:block'
-            } lg:sticky ${
-              headerFiltersOpen ? 'lg:top-[146px]' : 'lg:top-[96px]'
-            } lg:w-[318px] lg:shrink-0`}
+            } lg:sticky lg:w-[318px] lg:shrink-0`}
           >
             <FxContextPanel
               fxDaily={dataset.fx_daily}
@@ -1006,7 +1067,7 @@ export function App() {
 
       <MobileBottomNav
         activeTab={mobileTab}
-        onChange={setMobileTab}
+        onChange={handleMobileTabChange}
         selectedCount={selectedSeries.length}
       />
 
@@ -1014,7 +1075,7 @@ export function App() {
         isOpen={filtersSheetOpen}
         onClose={() => setFiltersSheetOpen(false)}
         marketLayer={marketLayer}
-        onMarketLayerChange={setMarketLayer}
+        onMarketLayerChange={handleMarketLayerChange}
         scaleMode={scaleMode}
         onScaleModeChange={setScaleMode}
         commonAnchorDate={commonAnchorDate}
