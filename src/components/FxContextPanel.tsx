@@ -103,11 +103,21 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
     if (!el) return;
     const chart = echarts.init(el);
     fxInstanceRef.current = chart;
-    const ro = new ResizeObserver(() => {
-      if (!chart.isDisposed()) chart.resize();
-    });
+    let rafId = 0;
+    const triggerResize = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        if (!chart.isDisposed() && el.clientWidth > 0) {
+          chart.resize();
+        }
+      });
+    };
+    const ro = new ResizeObserver(triggerResize);
     ro.observe(el);
+    window.addEventListener('resize', triggerResize);
     return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', triggerResize);
       ro.disconnect();
       chart.dispose();
       fxInstanceRef.current = null;
@@ -246,9 +256,8 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
           <div className="pr-2.5">
             <div className="text-xs font-medium text-[var(--ink-secondary)]">USD / UAH</div>
             <div
-              key={`usd-${displayDate}`}
               data-testid="fx-usd-value"
-              className="roll-animate mt-0.5 font-mono-num text-[21px] font-bold leading-tight tracking-[-0.02em] text-[var(--ink-primary)]"
+              className="mt-0.5 font-mono-num text-[21px] font-bold leading-tight tracking-[-0.02em] text-[var(--ink-primary)]"
             >
               {fxInfo ? `${fxInfo.usd_uah.toFixed(2)} ₴` : '—'}
             </div>
@@ -260,9 +269,8 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
           <div className="pl-3">
             <div className="text-xs font-medium text-[var(--ink-secondary)]">EUR / UAH</div>
             <div
-              key={`eur-${displayDate}`}
               data-testid="fx-eur-value"
-              className="roll-animate mt-0.5 font-mono-num text-[21px] font-bold leading-tight tracking-[-0.02em] text-[var(--ink-primary)]"
+              className="mt-0.5 font-mono-num text-[21px] font-bold leading-tight tracking-[-0.02em] text-[var(--ink-primary)]"
             >
               {fxInfo ? `${fxInfo.eur_uah.toFixed(2)} ₴` : '—'}
             </div>
@@ -292,14 +300,15 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
       <div className="glass-card rounded-2xl">
         <button
           type="button"
+          aria-expanded={matrixExpandedMobile}
           onClick={() => setMatrixExpandedMobile((v) => !v)}
-          className="flex w-full items-center justify-between px-3.5 py-3 text-left lg:cursor-default"
+          className="flex w-full items-center justify-between px-3.5 py-3 text-left lg:hidden"
         >
           <div>
             <h3 className="font-editorial text-[15px] font-bold text-[var(--ink-primary)]">
               Ціни в 4 валютах ({unitMode === 'kg' ? 'за кг/л' : 'за т'})
             </h3>
-            <p data-testid="fx-matrix-date-label" className="text-xs text-[var(--ink-secondary)]">
+            <p className="text-xs text-[var(--ink-secondary)]">
               {activeDate ? (
                 <>
                   Станом на <strong className="font-mono-num text-[var(--ink-primary)]">{activeDate}</strong>
@@ -312,17 +321,32 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
             </p>
           </div>
           <ChevronDown
-            className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform lg:hidden ${
+            className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               matrixExpandedMobile ? 'rotate-180' : ''
             }`}
           />
         </button>
 
-        <div
-          className={`border-t border-[var(--border-hairline)] ${
-            matrixExpandedMobile ? 'block' : 'hidden lg:block'
-          }`}
-        >
+        <div className="hidden px-3.5 py-3 lg:block">
+          <h3 className="font-editorial text-[15px] font-bold text-[var(--ink-primary)]">
+            Ціни в 4 валютах ({unitMode === 'kg' ? 'за кг/л' : 'за т'})
+          </h3>
+          <p data-testid="fx-matrix-date-label" className="text-xs text-[var(--ink-secondary)]">
+            {activeDate ? (
+              <>
+                Станом на <strong className="font-mono-num text-[var(--ink-primary)]">{activeDate}</strong>
+              </>
+            ) : (
+              <>
+                Останні котирування (до <span className="font-mono-num">{displayDate}</span>)
+              </>
+            )}
+          </p>
+        </div>
+
+        <div className="atlas-accordion" data-open={matrixExpandedMobile}>
+          <div className="atlas-accordion-inner">
+            <div className="border-t border-[var(--border-hairline)]">
           {selectedSeries.length === 0 ? (
             <p className="px-3.5 py-3 text-xs text-[var(--ink-secondary)]">Немає обраних культур.</p>
           ) : (
@@ -353,16 +377,16 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
                       : findLatestPointInRange(s.points, startDate, endDate);
 
                     const valUsd = pt
-                      ? computeDisplayPrice(pt, 'usd', baseRateUsd, unitMode, s.kg_factor, cpiMap, false, latestCpiIndex, vatRate, customUsdRate, saleBasis, s.id, logisticsUah, paymentForm, f2DiscountPct)
+                      ? computeDisplayPrice(pt, 'usd', baseRateUsd, unitMode, s.kg_factor, cpiMap, false, latestCpiIndex, vatRate, null, saleBasis, s.id, logisticsUah, paymentForm, f2DiscountPct)
                       : null;
                     const valEur = pt
-                      ? computeDisplayPrice(pt, 'eur', baseRateUsd, unitMode, s.kg_factor, cpiMap, false, latestCpiIndex, vatRate, customUsdRate, saleBasis, s.id, logisticsUah, paymentForm, f2DiscountPct)
+                      ? computeDisplayPrice(pt, 'eur', baseRateUsd, unitMode, s.kg_factor, cpiMap, false, latestCpiIndex, vatRate, null, saleBasis, s.id, logisticsUah, paymentForm, f2DiscountPct)
                       : null;
                     const valUah = pt
-                      ? computeDisplayPrice(pt, 'uah', baseRateUsd, unitMode, s.kg_factor, cpiMap, useRealCpi, latestCpiIndex, vatRate, customUsdRate, saleBasis, s.id, logisticsUah, paymentForm, f2DiscountPct)
+                      ? computeDisplayPrice(pt, 'uah', baseRateUsd, unitMode, s.kg_factor, cpiMap, useRealCpi && currencyMode === 'uah', latestCpiIndex, vatRate, currencyMode === 'uah' ? customUsdRate : null, saleBasis, s.id, logisticsUah, paymentForm, f2DiscountPct)
                       : null;
                     const valFix = pt
-                      ? computeDisplayPrice(pt, 'uah_fixed', baseRateUsd, unitMode, s.kg_factor, cpiMap, false, latestCpiIndex, vatRate, customUsdRate, saleBasis, s.id, logisticsUah, paymentForm, f2DiscountPct)
+                      ? computeDisplayPrice(pt, 'uah_fixed', baseRateUsd, unitMode, s.kg_factor, cpiMap, false, latestCpiIndex, vatRate, null, saleBasis, s.id, logisticsUah, paymentForm, f2DiscountPct)
                       : null;
 
                     const fmtCompact = (v: number | null, sym: string) => {
@@ -424,6 +448,8 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
               </div>
             </div>
           )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -434,7 +460,10 @@ export const FxContextPanel: React.FC<FxContextPanelProps> = ({
             <span className="font-bold text-[var(--neg-ink)]">Найближча подія</span>
             <span className="font-mono-num">{nearestEvent.date}</span>
           </div>
-          <p className="mt-1 text-[13px] font-bold leading-snug text-[var(--ink-primary)]">
+          <p
+            key={nearestEvent.id}
+            className="atlas-text-swap mt-1 text-[13px] font-bold leading-snug text-[var(--ink-primary)]"
+          >
             {nearestEvent.title_uk}
           </p>
           <button

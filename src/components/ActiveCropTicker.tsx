@@ -213,18 +213,30 @@ export const ActiveCropTicker: React.FC<ActiveCropTickerProps> = ({
                 isFocused ? 'glass-key-atlas-active ring-1 ring-[var(--accent-gold)]' : ''
               } ${isDimmed ? 'opacity-75' : 'opacity-100'}`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => onToggleFocus(s.id)}
-                  aria-pressed={isFocused}
-                  title={
-                    isFocused
-                      ? 'Натисніть, щоб показати всі лінії однаково'
-                      : 'Натисніть, щоб виділити цю культуру на графіку'
-                  }
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                >
+              <button
+                type="button"
+                aria-label={`Прибрати ${s.short_uk}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemoveSeries(s.id);
+                }}
+                className="btn-compact absolute right-1.5 top-1.5 z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ink-secondary)] transition-colors hover:bg-[var(--neg-tint)] hover:text-[var(--neg-ink)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleFocus(s.id)}
+                aria-pressed={isFocused}
+                title={
+                  isFocused
+                    ? 'Натисніть, щоб показати всі лінії однаково'
+                    : 'Натисніть, щоб виділити цю культуру на графіку'
+                }
+                className="flex w-full flex-col text-left"
+              >
+                <div className="flex items-center gap-2 pr-7">
                   <span className="glass-icon-well h-8 w-8 shrink-0 rounded-xl">
                     <CropIcon seriesId={s.id} cropGroupUk={s.crop_group_uk} size={20} />
                   </span>
@@ -244,7 +256,7 @@ export const ActiveCropTicker: React.FC<ActiveCropTickerProps> = ({
                         const adj = getBasisAdjustmentUah(s.id, saleBasis, logisticsUah);
                         if (adj === 0) return null;
                         return (
-                          <span className="rounded bg-[var(--gold-tint)] px-1.5 py-px font-mono-num text-[10px] font-bold text-[var(--gold-ink)]">
+                          <span className="whitespace-nowrap rounded bg-[var(--gold-tint)] px-1.5 py-px font-mono-num text-[10px] font-bold text-[var(--gold-ink)]">
                             {adj < 0
                               ? `−${Math.abs(adj).toLocaleString('uk-UA')}₴ → EXW`
                               : `+${adj.toLocaleString('uk-UA')}₴ → Порт`}
@@ -253,44 +265,31 @@ export const ActiveCropTicker: React.FC<ActiveCropTickerProps> = ({
                       })()}
                     </span>
                   </div>
-                </button>
+                </div>
 
-                <button
-                  type="button"
-                  aria-label={`Прибрати ${s.short_uk}`}
-                  onClick={() => onRemoveSeries(s.id)}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ink-secondary)] transition-colors hover:bg-[var(--neg-tint)] hover:text-[var(--neg-ink)]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onToggleFocus(s.id)}
-                className="landscape-ticker-price mt-2.5 flex items-baseline justify-between gap-2 text-left"
-              >
-                <span
-                  key={`${s.id}-${currencyMode}-${unitMode}-${vatRate}-${saleBasis}-${inRangeActiveDate ?? 'end'}`}
-                  className="roll-animate font-mono-num text-[18px] font-bold leading-none tracking-[-0.02em] text-[var(--ink-primary)]"
-                >
-                  {formatPrice(
-                    displayVal,
-                    currencyMode,
-                    unitMode,
-                    'absolute',
-                    s.unit_label_small,
-                  )}
-                </span>
-                {deltaPct !== null && (
+                <div className="landscape-ticker-price mt-2.5 flex items-baseline justify-between gap-2">
                   <span
-                    className={`font-mono-num text-xs font-semibold ${
-                      deltaPct >= 0 ? 'text-[var(--accent-positive)]' : 'text-[var(--accent-negative)]'
-                    }`}
+                    key={`${s.id}-${currencyMode}-${unitMode}-${vatRate}-${saleBasis}-${paymentForm}`}
+                    className="roll-animate whitespace-nowrap font-mono-num text-[16px] font-bold leading-none tracking-[-0.02em] text-[var(--ink-primary)] xl:text-[18px]"
                   >
-                    {deltaPct >= 0 ? `+${deltaPct.toFixed(0)}%` : `${deltaPct.toFixed(0)}%`}
+                    {formatPrice(
+                      displayVal,
+                      currencyMode,
+                      unitMode,
+                      'absolute',
+                      s.unit_label_small,
+                    )}
                   </span>
-                )}
+                  {deltaPct !== null && (
+                    <span
+                      className={`font-mono-num text-xs font-semibold ${
+                        deltaPct >= 0 ? 'text-[var(--accent-positive)]' : 'text-[var(--accent-negative)]'
+                      }`}
+                    >
+                      {deltaPct >= 0 ? `+${deltaPct.toFixed(0)}%` : `${deltaPct.toFixed(0)}%`}
+                    </span>
+                  )}
+                </div>
               </button>
 
               {/* True unrounded range Min–Now–Max thermometer (hides dot cleanly when price is absent/gap) */}

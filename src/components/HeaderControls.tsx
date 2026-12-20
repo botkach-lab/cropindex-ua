@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Calendar,
   ChevronDown,
-  ChevronUp,
   Download,
   FileSpreadsheet,
   Moon,
@@ -132,7 +131,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
       : `Порт FOB/CPT (UA-EXW +${logisticsUah.toLocaleString('uk-UA')} ₴/т; ЄС/CBOT без змін)`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface-strong)] backdrop-blur-md">
+    <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-strong)] backdrop-blur-md">
       <div className="mx-auto max-w-[1680px] px-3 sm:px-4">
         {/* TOP ROW: Compact Mobile (48px) / Desktop (58px) */}
         <div className="landscape-header-top flex h-12 items-center justify-between gap-2 lg:h-[58px]">
@@ -142,7 +141,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-editorial truncate text-[15px] font-bold tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[18px]">
+                <h1 className="font-editorial whitespace-nowrap text-[14px] font-bold tracking-[-0.02em] text-[var(--ink-primary)] min-[420px]:text-[15px] sm:text-[18px]">
                   <span>АгроАналітика</span>
                   <span className="hidden xl:inline"> Україна</span>
                 </h1>
@@ -159,7 +158,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
           {/* Mobile right cluster: Live NBU chip + Day/Night key + Filters key */}
           <div className="flex shrink-0 items-center gap-1 lg:hidden">
             {latestUsdRate !== null && (
-              <span className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-1.5 py-1 font-mono-num text-[11px] font-semibold text-[var(--ink-primary)] sm:px-2 sm:text-xs">
+              <span className="hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-1.5 py-1 font-mono-num text-[11px] font-semibold text-[var(--ink-primary)] min-[400px]:inline-flex sm:px-2 sm:text-xs">
                 ₴{latestUsdRate.toFixed(2)}
                 <span className="hidden sm:inline">/$</span>
               </span>
@@ -168,6 +167,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
               type="button"
               data-testid="mobile-large-text-btn"
               aria-label="Перемкнути великий шрифт"
+              aria-pressed={largeText}
               onClick={onToggleLargeText}
               className={`glass-key hidden min-h-[40px] min-w-[40px] items-center justify-center rounded-xl px-2 text-xs font-extrabold min-[460px]:inline-flex ${
                 largeText ? 'glass-key-active' : ''
@@ -198,7 +198,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
               <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
               <span>Фільтри</span>
               {activeFilterCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 font-mono-num text-[11px] font-semibold text-[var(--accent-contrast)]">
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 font-mono-num text-[11px] font-semibold text-[var(--accent-solid-contrast)]">
                   {activeFilterCount}
                 </span>
               )}
@@ -275,7 +275,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
                     onBaseYearChange(e.target.value);
                     onCurrencyModeChange('uah_fixed');
                   }}
-                  className={`mr-1 rounded-lg px-1.5 py-0.5 font-mono-num text-xs font-semibold outline-none ${
+                  className={`mr-1 rounded-lg px-1.5 py-0.5 font-mono-num text-xs font-semibold ${
                     currencyMode === 'uah_fixed'
                       ? 'bg-black/20 text-[var(--lens-text)]'
                       : 'bg-[var(--bg-surface-solid)] text-[var(--ink-primary)]'
@@ -307,15 +307,15 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
               <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
               <span>Фільтри</span>
               {!filtersOpen && activeFilterCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 font-mono-num text-[10px] font-bold text-[var(--accent-contrast)]">
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 font-mono-num text-[10px] font-bold text-[var(--accent-solid-contrast)]">
                   {activeFilterCount}
                 </span>
               )}
-              {filtersOpen ? (
-                <ChevronUp className="h-3.5 w-3.5 opacity-75" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5 opacity-75" />
-              )}
+              <ChevronDown
+                className={`h-3.5 w-3.5 opacity-75 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  filtersOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
 
             <button
@@ -408,7 +408,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
           </div>
 
           {currencyMode === 'uah_fixed' && (
-            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--gold-tint)] px-2.5 py-1 text-xs text-[var(--gold-ink)]">
+            <div className="atlas-hud-in mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--gold-tint)] px-2.5 py-1 text-xs text-[var(--gold-ink)]">
               <span className="font-semibold">Базовий рік без девальвації:</span>
               <div className="flex items-center gap-1">
                 {selectableYears.map((yr) => (
@@ -577,7 +577,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
                     step={1}
                     value={vatRate}
                     onCommit={onVatRateChange}
-                    className="w-[42px] bg-transparent text-center font-mono-num text-[11px] font-bold text-[var(--ink-primary)] outline-none"
+                    className="w-[42px] rounded bg-transparent text-center font-mono-num text-[11px] font-bold text-[var(--ink-primary)]"
                   />
                   <span className="text-[11px] font-bold text-[var(--ink-secondary)]">%</span>
                 </label>
@@ -683,7 +683,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
                 max={endDate}
                 value={startDate}
                 onChange={(e) => e.target.value && onRangeChange(e.target.value, endDate)}
-                className="bg-transparent text-[var(--ink-primary)] outline-none"
+                className="rounded bg-transparent text-[var(--ink-primary)]"
               />
               <span className="text-[var(--ink-secondary)]">–</span>
               <input
@@ -693,7 +693,7 @@ export const HeaderControls: React.FC<HeaderControlsProps> = ({
                 max={maxDate}
                 value={endDate}
                 onChange={(e) => e.target.value && onRangeChange(startDate, e.target.value)}
-                className="bg-transparent text-[var(--ink-primary)] outline-none"
+                className="rounded bg-transparent text-[var(--ink-primary)]"
               />
             </div>
           </div>

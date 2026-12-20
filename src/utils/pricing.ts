@@ -619,6 +619,7 @@ export function computeSeasonality(
   includedYears?: string[],
   paymentForm: PaymentFormMode = 'f1',
   f2DiscountPct = 17,
+  onlyCompleteForAvg = false,
 ): SeasonalityResult {
   const bucketsRaw: Record<string, Record<number, number[]>> = {};
   for (const pt of series.points) {
@@ -665,14 +666,18 @@ export function computeSeasonality(
 
   const full12 = years.filter((y) => Object.keys(bucketsRaw[y]).length === 12);
   const nearFull = years.filter((y) => Object.keys(bucketsRaw[y]).length >= 11);
-  const avgYears =
-    includedYears !== undefined
-      ? includedYears.filter((y) => years.includes(y))
-      : full12.length > 0
-        ? full12
-        : nearFull.length > 0
-          ? nearFull
-          : years;
+  let avgYears: string[];
+  if (includedYears !== undefined) {
+    const selectedValid = includedYears.filter((y) => years.includes(y));
+    if (onlyCompleteForAvg) {
+      const selectedFull = selectedValid.filter((y) => full12.includes(y));
+      avgYears = selectedFull.length > 0 ? selectedFull : selectedValid;
+    } else {
+      avgYears = selectedValid;
+    }
+  } else {
+    avgYears = full12.length > 0 ? full12 : nearFull.length > 0 ? nearFull : years;
+  }
 
   const averageRaw: (number | null)[] = Array.from({ length: 12 }, (_, m) => {
     const vals = avgYears.map((y) => byYearRaw[y][m]).filter((v): v is number => v !== null);
@@ -838,6 +843,9 @@ export interface HoldScenarioAdjustments {
   paymentForm?: PaymentFormMode;
   f2DiscountPct?: number;
   customUsdRate?: number | null;
+  useRealCpi?: boolean;
+  cpiMap?: Map<string, number>;
+  latestCpiIndex?: number;
 }
 
 export function computeHoldVsSellScenario(
@@ -884,7 +892,9 @@ export function computeHoldVsSellScenario(
   const paymentForm = adjustments?.paymentForm ?? 'f1';
   const f2DiscountPct = adjustments?.f2DiscountPct ?? 17;
   const customUsd = adjustments?.customUsdRate ?? null;
-  const emptyCpi = new Map<string, number>();
+  const useRealCpi = adjustments?.useRealCpi ?? false;
+  const cpiMap = adjustments?.cpiMap ?? new Map<string, number>();
+  const latestCpiIndex = adjustments?.latestCpiIndex ?? 100;
 
   const perModeRev = (pt: PricePointTuple, m: CurrencyMode) => {
     const raw = computeRawPrice(
@@ -893,9 +903,9 @@ export function computeHoldVsSellScenario(
       baseUsdRate,
       'tonne',
       series.kg_factor,
-      emptyCpi,
-      false,
-      100,
+      cpiMap,
+      useRealCpi && m === 'uah',
+      latestCpiIndex,
       vatRate,
       m === 'uah' ? customUsd : null,
       saleBasis,
@@ -993,12 +1003,16 @@ export const CROP_AGRO_DEFAULTS: Record<
   flour: { yieldPerHa: 4.0, costPerHaUah: 32000, logisticsUah: 1150 },
 };
 
-export function getCropAgroDefaults(cropGroup: string) {
-  return CROP_AGRO_DEFAULTS[cropGroup] ?? {
-    yieldPerHa: 5.0,
-    costPerHaUah: 28000,
-    logisticsUah: 1150,
-  };
+export function getCropAgroDefaults(cropGroup: string, seriesId = '') {
+  const bySeries = seriesId ? seriesId.replace(/_ua(?:_exw|_fob)?$/, '') : '';
+  return (
+    CROP_AGRO_DEFAULTS[bySeries] ??
+    CROP_AGRO_DEFAULTS[cropGroup] ?? {
+      yieldPerHa: 5.0,
+      costPerHaUah: 28000,
+      logisticsUah: 1150,
+    }
+  );
 }
 
 export interface FarmPointEconomics {
