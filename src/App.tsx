@@ -572,13 +572,10 @@ export function App() {
     setActiveTab('events');
   }, []);
 
-  const handleSelectEventFromChart = useCallback(
-    (id: string) => {
-      handleSelectEvent(id);
-      setMobileTab('analytics');
-    },
-    [handleSelectEvent],
-  );
+  const handleSelectEventFromChart = useCallback((id: string | null) => {
+    setSelectedEventId(id);
+    if (id) setActiveTab('events');
+  }, []);
 
   const handleSelectEventAndScroll = useCallback((eventId: string) => {
     setSelectedEventId(eventId);

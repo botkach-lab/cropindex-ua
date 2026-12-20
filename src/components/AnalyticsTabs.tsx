@@ -1464,6 +1464,25 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="season-preset-prewar"
+                    disabled={!seasonAvailableYears.some((y) => y <= '2021')}
+                    onClick={() =>
+                      setDisabledSeasonYears(
+                        seasonAvailableYears.filter((y) => y > '2021'),
+                      )
+                    }
+                    className={`glass-key rounded-lg px-2 py-1 text-[11px] font-bold disabled:opacity-40 ${
+                      seasonAvailableYears.some((y) => y <= '2021') &&
+                      disabledSeasonYears.length === seasonAvailableYears.filter((y) => y > '2021').length &&
+                      seasonAvailableYears.filter((y) => y > '2021').every((y) => disabledSeasonYears.includes(y))
+                        ? 'glass-key-active'
+                        : ''
+                    }`}
+                  >
+                    2019–2021
+                  </button>
+                  <button
+                    type="button"
                     data-testid="season-preset-war"
                     onClick={() =>
                       setDisabledSeasonYears(
@@ -1479,24 +1498,6 @@ export const AnalyticsTabs: React.FC<AnalyticsTabsProps> = ({
                     }`}
                   >
                     2022–{maxDate.slice(0, 4)}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="season-preset-recent"
-                    onClick={() =>
-                      setDisabledSeasonYears(
-                        seasonAvailableYears.filter((y) => y < '2023'),
-                      )
-                    }
-                    className={`glass-key rounded-lg px-2 py-1 text-[11px] font-bold ${
-                      seasonAvailableYears.some((y) => y < '2023') &&
-                      disabledSeasonYears.length === seasonAvailableYears.filter((y) => y < '2023').length &&
-                      seasonAvailableYears.filter((y) => y < '2023').every((y) => disabledSeasonYears.includes(y))
-                        ? 'glass-key-active'
-                        : ''
-                    }`}
-                  >
-                    2023–{maxDate.slice(0, 4)}
                   </button>
                 </div>
                 <span data-testid="season-years-badge" className="text-xs text-[var(--ink-secondary)]">

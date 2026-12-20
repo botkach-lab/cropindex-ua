@@ -48,7 +48,7 @@ interface MainPriceChartProps {
   activeEventCategories: EventCategory[];
   onToggleEventCategory: (cat: EventCategory) => void;
   selectedEventId: string | null;
-  onSelectEvent: (eventId: string) => void;
+  onSelectEvent: (eventId: string | null) => void;
   startDate: string;
   endDate: string;
   maxDate: string;
@@ -87,6 +87,14 @@ const EVENT_CAT_INFO: { key: EventCategory; label: string; color: string; darkCo
   { key: 'fx_macro', label: 'Валюта та НБУ', color: '#0F5F8C', darkColor: '#68B9E8' },
   { key: 'weather_harvest', label: 'Погода та врожай', color: '#C88A1E', darkColor: '#E2AE4B' },
 ];
+
+function formatLocalIsoDate(ms: number): string {
+  const dt = new Date(ms);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartProps>(
   (
@@ -143,6 +151,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
     const chartContainerRef = useRef<HTMLDivElement | null>(null);
     const chartInstanceRef = useRef<echarts.ECharts | null>(null);
     const zoomRangeRef = useRef<{ start: number; end: number }>({ start: 0, end: 100 });
+    const lastEmittedHoverRef = useRef<string | null>(null);
     const onHoverDateRef = useRef(onHoverDate);
     const onPinDateRef = useRef(onPinDate);
     const onSelectEventRef = useRef(onSelectEvent);
@@ -232,6 +241,13 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
     const hoveredEvent = useMemo(
       () => (hoveredEventId ? visibleEvents.find((e) => e.id === hoveredEventId) ?? null : null),
       [hoveredEventId, visibleEvents],
+    );
+
+    const activeDetailEvent = useMemo(
+      () =>
+        hoveredEvent ??
+        (selectedEventId ? visibleEvents.find((e) => e.id === selectedEventId) ?? null : null),
+      [hoveredEvent, selectedEventId, visibleEvents],
     );
 
     const hasGapsInVisible = useMemo(
@@ -806,6 +822,10 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
             };
 
             const dVal = toIso(rawDate) || toIso(first.axisValue);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dVal) && lastEmittedHoverRef.current !== dVal) {
+              lastEmittedHoverRef.current = dVal;
+              queueMicrotask(() => onHoverDateRef.current(dVal));
+            }
             const findNearestPoint = <T extends { date: string }>(arr: T[]): T | undefined => {
               const exact = arr.find((p) => p.date === dVal);
               if (exact) return exact;
@@ -964,9 +984,10 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         if (rawVal === undefined) return;
         const iso =
           typeof rawVal === 'number'
-            ? new Date(rawVal).toISOString().slice(0, 10)
+            ? formatLocalIsoDate(rawVal)
             : String(rawVal).slice(0, 10);
-        if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && lastEmittedHoverRef.current !== iso) {
+          lastEmittedHoverRef.current = iso;
           onHoverDateRef.current(iso);
         }
       };
@@ -1043,7 +1064,7 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         if (!chart.isDisposed() && chart.containPixel('grid', pointInPixel)) {
           const coord = chart.convertFromPixel({ seriesIndex: 0 }, pointInPixel);
           if (Array.isArray(coord) && typeof coord[0] === 'number') {
-            const iso = new Date(coord[0]).toISOString().slice(0, 10);
+            const iso = formatLocalIsoDate(coord[0]);
             if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
               onPinDateRef.current(iso);
             }
@@ -1051,7 +1072,10 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
         }
       };
 
-      const onMouseOut = () => onHoverDateRef.current(null);
+      const onMouseOut = () => {
+        lastEmittedHoverRef.current = null;
+        onHoverDateRef.current(null);
+      };
 
       chart.on('datazoom', onDataZoom);
       chart.on('updateAxisPointer', onPointer);
@@ -1458,7 +1482,11 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                 type="button"
                 data-testid="unpin-date-btn"
                 aria-label="Зняти фіксацію дати"
-                onClick={() => onPinDate(null)}
+                onClick={() => {
+                  onPinDate(null);
+                  onSelectEvent(null);
+                  setHoveredEventId(null);
+                }}
                 className="glass-key inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold text-[var(--neg-ink)]"
               >
                 Зняти фіксацію
@@ -1700,18 +1728,19 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
 
         {/* Non-blocking event pills cleanly below plot */}
         {showEvents && visibleEvents.length > 0 && (
-          <div className="hidden space-y-1.5 border-t border-[var(--border-hairline)] px-3 py-2 lg:block">
+          <div className="space-y-1.5 border-t border-[var(--border-hairline)] px-3 py-2">
             <div
               className={
                 isFullscreen
                   ? 'no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1'
-                  : 'flex max-h-[116px] flex-wrap items-center gap-1.5 overflow-y-auto'
+                  : 'no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 lg:max-h-[116px] lg:flex-wrap lg:overflow-y-auto lg:pb-0'
               }
             >
               {visibleEvents.map((ev) => {
                 const info = EVENT_CAT_INFO.find((c) => c.key === ev.category);
                 const color = theme === 'dark' ? info?.darkColor : info?.color;
                 const isSel = ev.id === selectedEventId;
+                const isPinnedEv = isSel && pinnedDate === ev.date;
                 const shortText =
                   ev.short_title_uk ??
                   (ev.title_uk.length > 28
@@ -1732,8 +1761,14 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                       setHoveredEventId((prev) => (prev === ev.id ? null : prev))
                     }
                     onClick={() => {
-                      onSelectEvent(ev.id);
-                      onPinDate(ev.date);
+                      if (isPinnedEv || isSel) {
+                        onSelectEvent(null);
+                        onPinDate(null);
+                        setHoveredEventId(null);
+                      } else {
+                        onSelectEvent(ev.id);
+                        onPinDate(ev.date);
+                      }
                     }}
                     className={`glass-key flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold ${
                       isSel ? 'glass-key-active' : ''
@@ -1745,29 +1780,45 @@ export const MainPriceChart = forwardRef<MainPriceChartHandle, MainPriceChartPro
                     />
                     <span className="font-mono-num opacity-80">{ev.date.slice(0, 7)}</span>
                     <span>{shortText}</span>
+                    {isSel && <X className="ml-0.5 h-3 w-3 shrink-0 opacity-80" />}
                   </button>
                 );
               })}
             </div>
-            {(!isFullscreen || hoveredEvent !== null) && (
+            {(!isFullscreen || activeDetailEvent !== null) && (
               <div
                 data-testid="event-pill-hover-detail"
-                className="flex h-[48px] shrink-0 items-center overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 text-xs text-[var(--ink-primary)]"
+                className="flex min-h-[48px] shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-recess)] px-3 py-1.5 text-xs text-[var(--ink-primary)]"
               >
-                {hoveredEvent ? (
+                {activeDetailEvent ? (
                   <p className="line-clamp-2 leading-snug">
                     <strong className="font-mono-num text-[var(--gold-ink)]">
-                      {hoveredEvent.date}:
+                      {activeDetailEvent.date}:
                     </strong>{' '}
-                    <strong>{hoveredEvent.title_uk}</strong> —{' '}
+                    <strong>{activeDetailEvent.title_uk}</strong> —{' '}
                     <span className="text-[var(--ink-secondary)]">
-                      {hoveredEvent.impact_uk}
+                      {activeDetailEvent.impact_uk}
                     </span>
                   </p>
                 ) : (
                   <span className="text-[var(--ink-secondary)]">
-                    Наведіть курсор на подію вище, щоб прочитати деталі, або натисніть — щоб закріпити дату на графіку.
+                    Торкніться або наведіть на подію вище, щоб прочитати деталі й закріпити дату на графіку.
                   </span>
+                )}
+                {pinnedDate !== null && (
+                  <button
+                    type="button"
+                    data-testid="event-detail-unpin-btn"
+                    onClick={() => {
+                      onPinDate(null);
+                      onSelectEvent(null);
+                      setHoveredEventId(null);
+                    }}
+                    className="glass-key inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-[var(--neg-ink)]"
+                  >
+                    <span className="hidden sm:inline">Зняти фіксацію</span>
+                    <X className="h-3 w-3" />
+                  </button>
                 )}
               </div>
             )}
