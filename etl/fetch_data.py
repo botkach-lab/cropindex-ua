@@ -17,11 +17,15 @@ import re
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 EVENTS_PATH = Path(__file__).resolve().parent / "events_catalog.json"
 OUT_PATH = ROOT / "public" / "data" / "agro_dataset.json"
+LIVE_DATASET_URL = os.environ.get(
+    "AGRO_FALLBACK_URL", "https://cropindex-ua.web.app/data/agro_dataset.json"
+)
 
 START_DATE = "2019-01-01"
 END_DATE = os.environ.get("AGRO_END_DATE") or dt.date.today().isoformat()
@@ -87,9 +91,7 @@ def fetch_nbu_fx() -> tuple[list[list[Any]], dict[str, tuple[float, float]], dic
                 f"https://bank.gov.ua/NBU_Exchange/exchange_site"
                 f"?start={start_s}&end={end_s}&valcode={cc}&sort=exchangedate&order=asc&json"
             )
-            resp = SESSION.get(url, timeout=30)
-            resp.raise_for_status()
-            rows = resp.json()
+            rows = get_json_with_retry(url, timeout=30, attempts=3)
             for row in rows:
                 d_iso = dt.datetime.strptime(row["exchangedate"], "%d.%m.%Y").strftime("%Y-%m-%d")
                 if START_DATE <= d_iso <= END_DATE:
@@ -140,9 +142,7 @@ def fetch_ukr_cpi() -> list[dict[str, Any]]:
     """Fetch official Ukraine monthly CPI from FAO FPMA CPI endpoint and normalize 2021=100."""
     print("Fetching Ukraine monthly CPI (2019-2026)...")
     url = "https://fpma.fao.org/giews/v4/global/price_module/api/v1/Cpi/?iso3_country_code=UKR&limit=500"
-    resp = SESSION.get(url, timeout=30)
-    resp.raise_for_status()
-    results = resp.json().get("results", [])
+    results = get_json_with_retry(url, timeout=30, attempts=3).get("results", [])
 
     monthly_raw: dict[str, float] = {}
     for r in results:
@@ -192,14 +192,64 @@ def fetch_ec_cereal(member: str, product_name: str, stage_prefix: str) -> list[t
 
 
 _HTTP_CACHE: dict[str, Any] = {}
+_FAILED_HOSTS: set[str] = set()
 
 
 def _cached_get(url: str) -> Any:
+    host = urlparse(url).netloc
+    if host in _FAILED_HOSTS:
+        raise RuntimeError(f"Skipping unreachable host {host}")
     if url not in _HTTP_CACHE:
-        resp = SESSION.get(url, timeout=45)
-        resp.raise_for_status()
-        _HTTP_CACHE[url] = resp.json()
+        try:
+            _HTTP_CACHE[url] = get_json_with_retry(url, timeout=20, attempts=2)
+        except Exception:
+            if host:
+                _FAILED_HOSTS.add(host)
+            raise
     return _HTTP_CACHE[url]
+
+
+def load_previous_dataset() -> dict[str, Any] | None:
+    """Load the newest valid snapshot from LIVE_DATASET_URL or local OUT_PATH."""
+    candidates: list[dict[str, Any]] = []
+    if LIVE_DATASET_URL:
+        try:
+            resp = SESSION.get(LIVE_DATASET_URL, timeout=15)
+            resp.raise_for_status()
+            data = resp.json()
+            if isinstance(data, dict) and data.get("series"):
+                candidates.append(data)
+        except Exception as err:
+            print(f"  [INFO] Could not load live fallback snapshot ({LIVE_DATASET_URL}): {err}")
+    if OUT_PATH.exists():
+        try:
+            with open(OUT_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and data.get("series"):
+                candidates.append(data)
+        except Exception as err:
+            print(f"  [INFO] Could not load local fallback snapshot ({OUT_PATH}): {err}")
+    if not candidates:
+        return None
+    candidates.sort(key=lambda d: str(d.get("meta", {}).get("generated_at", "")), reverse=True)
+    return candidates[0]
+
+
+def extract_native_points(cached_series: dict[str, Any], native_currency: str) -> list[tuple[str, float]]:
+    """Recover native (date_iso, price) pairs from a cached dataset series."""
+    idx_map = {"USD": 1, "EUR": 2, "UAH": 3}
+    if native_currency not in idx_map:
+        raise ValueError(f"Unsupported currency: {native_currency}")
+    col_idx = idx_map[native_currency]
+    rows: dict[str, float] = {}
+    for pt in cached_series.get("points", []):
+        if not isinstance(pt, list) or len(pt) <= col_idx:
+            continue
+        d_iso = pt[0]
+        val = pt[col_idx]
+        if d_iso and val is not None and START_DATE <= d_iso <= END_DATE:
+            rows[str(d_iso)] = float(val)
+    return sorted(rows.items())
 
 
 def _filter_ec_cereal(
@@ -262,9 +312,7 @@ def fetch_yahoo_futures(symbol: str, factor_to_usd_per_tonne: float) -> list[tup
         f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
         f"?period1=1546300800&period2={end_ts}&interval=1wk"
     )
-    resp = SESSION.get(url, timeout=30)
-    resp.raise_for_status()
-    res = resp.json()["chart"]["result"][0]
+    res = get_json_with_retry(url, timeout=30, attempts=3)["chart"]["result"][0]
     ts_list = res.get("timestamp", [])
     closes = res["indicators"]["quote"][0].get("close", [])
     rows: dict[str, float] = {}
@@ -1025,22 +1073,52 @@ SERIES_SPECS: list[dict[str, Any]] = [
 
 
 def main() -> None:
+    prev_dataset = load_previous_dataset()
+    prev_series_by_id: dict[str, dict[str, Any]] = (
+        {s["id"]: s for s in prev_dataset.get("series", []) if isinstance(s, dict) and s.get("id")}
+        if prev_dataset
+        else {}
+    )
+    prev_generated_at = str(prev_dataset.get("meta", {}).get("generated_at", "unknown")) if prev_dataset else "none"
+
     fx_daily, fx_map, base_rates = fetch_nbu_fx()
     fx_dates = [row[0] for row in fx_daily]
-    cpi_monthly = fetch_ukr_cpi()
+
+    try:
+        cpi_monthly = fetch_ukr_cpi()
+    except Exception as err:
+        if prev_dataset and prev_dataset.get("cpi_monthly"):
+            cpi_monthly = prev_dataset["cpi_monthly"]
+            print(f"  [WARNING] CPI fetch failed ({err}); reusing cached cpi_monthly from {prev_generated_at}")
+        else:
+            raise
 
     with open(EVENTS_PATH, "r", encoding="utf-8") as f:
         events = json.load(f)
 
     series_out: list[dict[str, Any]] = []
+    fallback_ids: list[str] = []
     print("\nFetching commodity series:")
     print(f"{'ID':22s} | {'Layer':6s} | {'Freq':7s} | {'N':>4s} | {'Gaps':>4s} | {'Coverage'}")
     print("-" * 82)
 
     for spec in SERIES_SPECS:
-        raw = spec["fetcher"]()
-        if not raw:
-            raise RuntimeError(f"Empty data returned for series {spec['id']}")
+        used_fallback = False
+        try:
+            raw = spec["fetcher"]()
+            if not raw:
+                raise RuntimeError(f"Empty data returned for series {spec['id']}")
+        except Exception as err:
+            cached = prev_series_by_id.get(spec["id"])
+            if not cached:
+                raise
+            raw = extract_native_points(cached, spec["native_currency"])
+            if not raw:
+                raise RuntimeError(f"Fallback series {spec['id']} is empty after error: {err}") from err
+            used_fallback = True
+            fallback_ids.append(spec["id"])
+            print(f"[FALLBACK] {spec['id']}: reusing cached data ({raw[-1][0]}) due to: {err}")
+
         pts, n_valid, n_gaps = build_series_points(
             raw,
             spec["native_currency"],
@@ -1051,7 +1129,8 @@ def main() -> None:
         )
         cov_start = raw[0][0]
         cov_end = raw[-1][0]
-        print(f"{spec['id']:22s} | {spec['market_layer']:6s} | {spec['frequency']:7s} | {n_valid:4d} | {n_gaps:4d} | {cov_start} .. {cov_end}")
+        suffix = " (cached)" if used_fallback else ""
+        print(f"{spec['id']:22s} | {spec['market_layer']:6s} | {spec['frequency']:7s} | {n_valid:4d} | {n_gaps:4d} | {cov_start} .. {cov_end}{suffix}")
 
         series_out.append({
             "id": spec["id"],
@@ -1080,6 +1159,11 @@ def main() -> None:
             "points": pts,
         })
 
+    if len(fallback_ids) > len(SERIES_SPECS) // 2:
+        raise RuntimeError(
+            f"Too many series fell back to cache ({len(fallback_ids)}/{len(SERIES_SPECS)}): {fallback_ids}"
+        )
+
     dataset = {
         "meta": {
             "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -1089,6 +1173,7 @@ def main() -> None:
             "cpi_end_month": cpi_monthly[-1]["month"],
             "base_rates": base_rates,
             "default_base_year": "2021",
+            "fallback_series": fallback_ids,
         },
         "fx_daily": fx_daily,
         "cpi_monthly": cpi_monthly,
@@ -1102,6 +1187,8 @@ def main() -> None:
 
     size_kb = OUT_PATH.stat().st_size / 1024.0
     print(f"\nSaved {OUT_PATH} ({size_kb:.1f} KB, {len(series_out)} series, {len(events)} events)")
+    if fallback_ids:
+        print(f"Fallback summary ({len(fallback_ids)} cached from {prev_generated_at}): {', '.join(fallback_ids)}")
 
 
 if __name__ == "__main__":
